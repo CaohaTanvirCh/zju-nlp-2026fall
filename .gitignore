@@ -1,0 +1,17 @@
+# Python & OS
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.DS_Store
+
+# Large local model weights & temporary upload archives
+model_cache/
+*.tar.gz
+*.zip
+
+# Keep checkpoints/*/train_history.json, ignore large adapter binary weights if generated locally
+checkpoints/**/*.safetensors
+checkpoints/**/*.bin
+checkpoints/**/*.pt

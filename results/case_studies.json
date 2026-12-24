@@ -1,0 +1,556 @@
+{
+  "cases": [
+    {
+      "type": "gen_fail_trie_kl_win",
+      "sample_id": "te_0",
+      "text": "How do I locate my card?",
+      "gold": "card_arrival",
+      "base_gen_pred": "pending_transfer",
+      "base_trie_top1": "cancel_transfer",
+      "kl_top1": "card_arrival",
+      "kl_conf": 0.7265
+    },
+    {
+      "type": "gen_fail_trie_kl_win",
+      "sample_id": "te_1",
+      "text": "I still have not received my new card, I ordered over a week ago.",
+      "gold": "card_arrival",
+      "base_gen_pred": "pending_transfer",
+      "base_trie_top1": "cancel_transfer",
+      "kl_top1": "card_arrival",
+      "kl_conf": 0.8477
+    },
+    {
+      "type": "sft_confused_hardneg_fixed",
+      "sample_id": "te_203",
+      "text": "Hey I tried to get some money out earlier but the machine didn't work. Now just saw the transaction still seems in progress! Can you please check what's going there, seems something is broken, I don't want to be charged for money that I haven't actually received!",
+      "gold": "pending_cash_withdrawal",
+      "sft_pred": "cash_withdrawal_not_recognised",
+      "sft_conf": 0.8204,
+      "hardneg_pred": "pending_cash_withdrawal",
+      "hardneg_conf": 0.3442
+    },
+    {
+      "type": "sft_confused_hardneg_fixed",
+      "sample_id": "te_210",
+      "text": "Hi! I was wondering if you can help me. I used the city centre ATM to get some cash, but the machine declined my card. My account shows that transaction is still pending. I didn't receive the money, so please cancel that transaction.",
+      "gold": "pending_cash_withdrawal",
+      "sft_pred": "declined_cash_withdrawal",
+      "sft_conf": 0.5271,
+      "hardneg_pred": "pending_cash_withdrawal",
+      "hardneg_conf": 0.6834
+    },
+    {
+      "type": "calibrated_ambiguous_top2",
+      "sample_id": "te_2",
+      "text": "I ordered a card but it has not arrived. Help please!",
+      "gold": "card_arrival",
+      "top1": "card_delivery_estimate (0.627)",
+      "top2": "card_arrival (0.303)"
+    },
+    {
+      "type": "calibrated_ambiguous_top2",
+      "sample_id": "te_5",
+      "text": "When will I get my card?",
+      "gold": "card_arrival",
+      "top1": "card_delivery_estimate (0.543)",
+      "top2": "card_arrival (0.329)"
+    }
+  ],
+  "confusable_class_f1": [
+    {
+      "class_id": 76,
+      "label": "wrong_exchange_rate_for_cash_withdrawal",
+      "base_f1": 0.0,
+      "sft_f1": 0.7647,
+      "hardneg_f1": 0.6389
+    },
+    {
+      "class_id": 75,
+      "label": "wrong_amount_of_cash_received",
+      "base_f1": 0.0,
+      "sft_f1": 0.8462,
+      "hardneg_f1": 0.8831
+    },
+    {
+      "class_id": 72,
+      "label": "virtual_card_not_working",
+      "base_f1": 0.2128,
+      "sft_f1": 0.7838,
+      "hardneg_f1": 0.8571
+    },
+    {
+      "class_id": 71,
+      "label": "verify_top_up",
+      "base_f1": 0.0,
+      "sft_f1": 0.975,
+      "hardneg_f1": 0.9873
+    },
+    {
+      "class_id": 70,
+      "label": "verify_source_of_funds",
+      "base_f1": 0.0317,
+      "sft_f1": 0.9756,
+      "hardneg_f1": 0.9756
+    },
+    {
+      "class_id": 69,
+      "label": "verify_my_identity",
+      "base_f1": 0.0,
+      "sft_f1": 0.7838,
+      "hardneg_f1": 0.7711
+    },
+    {
+      "class_id": 68,
+      "label": "unable_to_verify_identity",
+      "base_f1": 0.0,
+      "sft_f1": 0.8267,
+      "hardneg_f1": 0.8148
+    },
+    {
+      "class_id": 65,
+      "label": "transfer_into_account",
+      "base_f1": 0.0851,
+      "sft_f1": 0.75,
+      "hardneg_f1": 0.7436
+    },
+    {
+      "class_id": 59,
+      "label": "top_up_failed",
+      "base_f1": 0.1111,
+      "sft_f1": 0.7826,
+      "hardneg_f1": 0.814
+    },
+    {
+      "class_id": 57,
+      "label": "top_up_by_card_charge",
+      "base_f1": 0.0822,
+      "sft_f1": 0.8916,
+      "hardneg_f1": 0.8052
+    },
+    {
+      "class_id": 49,
+      "label": "pin_blocked",
+      "base_f1": 0.0909,
+      "sft_f1": 0.8333,
+      "hardneg_f1": 0.8056
+    },
+    {
+      "class_id": 48,
+      "label": "pending_transfer",
+      "base_f1": 0.0,
+      "sft_f1": 0.7429,
+      "hardneg_f1": 0.7671
+    },
+    {
+      "class_id": 47,
+      "label": "pending_top_up",
+      "base_f1": 0.0,
+      "sft_f1": 0.7945,
+      "hardneg_f1": 0.7765
+    },
+    {
+      "class_id": 46,
+      "label": "pending_cash_withdrawal",
+      "base_f1": 0.0,
+      "sft_f1": 0.8421,
+      "hardneg_f1": 0.809
+    },
+    {
+      "class_id": 45,
+      "label": "pending_card_payment",
+      "base_f1": 0.0,
+      "sft_f1": 0.9211,
+      "hardneg_f1": 0.8158
+    },
+    {
+      "class_id": 43,
+      "label": "order_physical_card",
+      "base_f1": 0.0,
+      "sft_f1": 0.8286,
+      "hardneg_f1": 0.88
+    },
+    {
+      "class_id": 42,
+      "label": "lost_or_stolen_phone",
+      "base_f1": 0.0,
+      "sft_f1": 0.9136,
+      "hardneg_f1": 0.9512
+    },
+    {
+      "class_id": 40,
+      "label": "getting_virtual_card",
+      "base_f1": 0.0,
+      "sft_f1": 0.9048,
+      "hardneg_f1": 0.9157
+    },
+    {
+      "class_id": 39,
+      "label": "getting_spare_card",
+      "base_f1": 0.0,
+      "sft_f1": 0.8101,
+      "hardneg_f1": 0.7857
+    },
+    {
+      "class_id": 38,
+      "label": "get_physical_card",
+      "base_f1": 0.0,
+      "sft_f1": 0.8966,
+      "hardneg_f1": 0.8409
+    }
+  ],
+  "top12_confusable_labels": [
+    "wrong_exchange_rate_for_cash_withdrawal",
+    "wrong_amount_of_cash_received",
+    "virtual_card_not_working",
+    "verify_top_up",
+    "verify_source_of_funds",
+    "verify_my_identity",
+    "unable_to_verify_identity",
+    "transfer_into_account",
+    "top_up_failed",
+    "top_up_by_card_charge",
+    "pin_blocked",
+    "pending_transfer"
+  ],
+  "cm12_sft": [
+    [
+      26,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      33,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      29,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      39,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      40,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      1,
+      0,
+      29,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      3,
+      31,
+      0,
+      0,
+      0,
+      0,
+      1
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      30,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      36,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      37,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      30,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      26
+    ]
+  ],
+  "cm12_hardneg": [
+    [
+      23,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      34,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      33,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      39,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      40,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      32,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      33,
+      0,
+      0,
+      0,
+      0,
+      1
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      29,
+      1,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      35,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      31,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      29,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      28
+    ]
+  ]
+}

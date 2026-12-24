@@ -1,0 +1,94 @@
+{
+  "device": "npu:0",
+  "device_type": "npu",
+  "dtype": "torch.float16",
+  "transformers_version": "4.53.1",
+  "model_name": "Qwen/Qwen3-0.6B",
+  "total_params": 600637440,
+  "lora_trainable_params": 4587520,
+  "lora_layers": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27
+  ],
+  "sample_tokenizations": {
+    "00]": [
+      15,
+      15,
+      60
+    ],
+    "07]": [
+      15,
+      22,
+      60
+    ],
+    "42]": [
+      19,
+      17,
+      60
+    ],
+    "76]": [
+      22,
+      21,
+      60
+    ],
+    "0]": [
+      15,
+      60
+    ],
+    "1]": [
+      16,
+      60
+    ]
+  },
+  "trie": {
+    "num_candidates": 77,
+    "leaf_count": 77,
+    "non_trivial_nodes": 9,
+    "max_len": 3,
+    "prefix_token_len": 721
+  },
+  "dataset": {
+    "train_full": 9003,
+    "val": 1000,
+    "test": 3080,
+    "boolq_val": 500
+  },
+  "equivalence_check": {
+    "max_abs_diff": 0.005723,
+    "prob_sum_max_err": 1.19e-07,
+    "top1_agreement": 1.0,
+    "probe_uncached_ms": 640.41,
+    "probe_cached_ms": 169.21
+  },
+  "train_step_benchmark": {
+    "batch_size": 16,
+    "avg_step_ms": 345.48,
+    "est_full_epoch_sec": 194.5
+  }
+}

@@ -1,0 +1,268 @@
+# NLP 课程大作业报告（选题三）：基于大语言模型的结构化决策与后训练优化
+
+| 项目 | 内容 |
+| :---: | :--- |
+| 课程名称 | 自然语言处理（2026 Fall） |
+| 大作业选题 | 选题三：基于大语言模型的结构化决策与后训练优化 |
+| 基础模型 | Qwen/Qwen3-0.6B（600.64M 参数，28 层，LoRA 微调 4.59M 参数） |
+| 核心数据集 | BANKING77（77 类意图：训练 9,003 / 分层采样 4,556，验证 1,000，测试 3,080）；BoolQ（迁移测试 500） |
+| 实验平台 | 华为云 ModelArts（西南-贵阳一 1 * ascend-snt9b1 NPU / PyTorch 2.6.0 / CANN 8.2.rc1 / torch_npu） |
+| 团队信息与贡献 | 学号：3240102120 姓名：刘新杰（可根据 5 人组队按文末附录模板填写成员贡献占比） |
+
+---
+
+## 一、Project Introduction（研究背景、任务目标与核心挑战）
+
+### 1.1 任务简介
+
+传统大语言模型（LLM）在处理多类别文本分类、路由与判断任务时，通常采用自回归文本生成范式（Generative Decision）：先构造提示词要求模型输出类别编号或名称文本，再借助正则表达式解析最终预测。近期 Jev / System-1 决策模型（*LLM-as-Jev*、*AnyJev*）提出了截然不同的思路：直接读取语言模型在预设候选分支上的条件概率分布，使开源小参数模型在单次上下文编码与极简前缀树分支评估中输出严格归一化的结构化离散概率分布 $P(y \mid x)$。
+
+本项目围绕开源轻量级模型 Qwen/Qwen3-0.6B 与细粒度银行客服意图识别基准 BANKING77（77 类），从零构建并实测了完整的结构化概率决策引擎与多维度后训练优化框架：
+1. 基础决策对比：对比“无约束自回归文本生成决策（Text-Generative AR）”与“基于多 Token 前缀树的 CandidateTrie 结构化概率决策”，并复现与验证 AnyJev 的免训练消偏技术（标签先验除法 Label Prior Division 与循环选项轮转 Cyclic Option Rotation）。
+2. 决策后训练优化与深度消融：基于 LoRA（Low-Rank Adaptation）实现并对比了常规全词表监督微调（Standard SFT）与树分解列表损失（Tree-Factorized Listwise Loss），并系统探索了三个进阶优化方向：（a）KL 散度锚点正则化（决策能力与通用语言保持权衡）、（b）困难负例 vs 随机负例动态子树对比训练、（c）温度缩放校准（Temperature Scaling）与候选顺序扰动鲁棒训练。
+3. 跨任务迁移与 BONUS 扩展：将微调后的决策模型零样本迁移至 BoolQ 阅读理解是非判断任务评估泛化性，并构建了面向 12 类银行客服 API 工具的选择性路由（Selective Agent Tool Routing） 系统，实测校准概率在风险-覆盖率（Risk-Coverage）门控中的工程价值。
+
+### 1.2 任务中的四大核心挑战
+
+在实际工程与算法落地中，我们在 Qwen3-0.6B + BANKING77 上主要面临以下四项挑战：
+1. 多 Token 候选编号的概率耦合与越界问题：在 77 类决策任务中，候选编号 [00] 至 [76] 并非单个词表 Token。实测 Qwen3 分词器会将 "00]" 拆分为 [15, 15, 60] 三个独立 Token（数字逐位切分加右括号）。若只读取第一个字符 logit 无法区分 00 与 09，而若直接自回归解码则无法得到所有 77 类的严格联合概率分布。
+2. 推理模型冗余思考链（Thinking Mode）干扰与长前缀算力瓶颈：Qwen3 系列默认开启 <think>...</think> 思考模式，直接对话会生成大段不可控中间文本并破坏候选槽位的直接概率读取；同时，将 77 个意图目录写入 Prompt 后共享前缀长度达 721 个 Token，若每条样本都重复编码，推理和训练的显存与耗时开销极高。
+3. 全词表 SFT 的局部竞争失焦与遗忘风险：传统 SFT 在全词表（$V = 151{,}936$）上计算交叉熵，梯度大量耗散在压低无关自然语言词表 Token 上，既不能直接优化 77 个合法候选之间的相对排序，也容易使小模型发生通用语言分布偏移（Catastrophic Forgetting）。
+4. 细粒度语义混淆与候选位置/槽位偏置：BANKING77 中存在大量高度近似的语义簇（如 card_arrival vs card_delivery_estimate、pending_cash_withdrawal vs declined_cash_withdrawal、verify_my_identity vs unable_to_verify_identity）。此外，模型极易死记固定位置编号（如 [00] 对应 activate_my_card），一旦候选列表顺序改变，准确率便出现剧烈掉点。
+
+### 1.3 开发环境与系统运行要求
+
+本实验的全部训练与全量评测均在华为云 ModelArts 公共资源池的 Ascend 910B 实例上运行完成，图表绘制与报告编译在本地工作站完成，核心软硬件环境如下表所示：
+
+| 配置维度 | 华为云实验运行环境（主实验） | 本地辅助与报告生成环境 |
+| :--- | :--- | :--- |
+| 云区域与实例 | 华为云西南-贵阳一（cn-southwest-2），按需计费 + 自动停机保护 | macOS (Apple M4 Pro, 24 GiB RAM) |
+| 计算规格 | 1 * ascend-snt9b1 / 24 vCPUs / 192 GiB / ARM | 仅执行绘图与格式排版 |
+| 基础镜像与框架 | pytorch_2.6.0-cann_8.2.rc1-py_3.11-euler_2.10.11-aarch64-snt9b | Python 3.12 / Pandoc / LibreOffice |
+| 核心依赖库 | torch 2.6.0、torch_npu 2.6.0.post5、transformers 4.53.1、peft、accelerate、scipy | matplotlib 3.11、python-docx 1.2 |
+| 精度与注意力配置 | torch.float16 前向/反传（损失与校准采用 float32），eager 注意力 | — |
+| 存储分配策略 | 模型权重缓存至 /tmp/ms_cache（50 GiB 系统盘），代码与产出置于 /home/ma-user/work（20 GiB EVS 盘） | 本地 results/ 与 report/ |
+
+---
+
+## 二、Technical Details（理论基础、算法设计与工程细节）
+
+### 2.1 System-1 结构化决策提示词设计与共享前缀架构
+
+为使 Qwen3-0.6B 以非思考（Non-Thinking）System-1 模式直接进入概率判别，我们将输入拆分为跨样本完全一致的共享前缀 $X_{\text{pre}}$（721 Tokens）与样本专属查询后缀 $X_{\text{suf}}(x)$：
+
+text
+[共享前缀 X_pre (721 Tokens, 全 batch/全测试集仅编码一次)]
+<|im_start|>system
+You are a precise banking intent classifier. Select the single best matching intent ID from [00] to [76].<|im_end|>
+<|im_start|>user
+Intent Categories:
+[00] activate_my_card
+[01] age_limit
+...
+[76] why_verify_identity
+
+Customer Query: 
+
+[样本后缀 X_suf(x) (~30-96 Tokens)]
+{query_text}<|im_end|>
+<|im_start|>assistant
+<think>
+
+</think>
+
+Best answer: [
+
+
+通过在 assistant 回复起始处显式注入空思考块 <think>\n\n</think>\n\nBest answer: [，模型在上下文末端最后一个位置直接给出对候选编号首数字的概率预测，彻底避免了长思考链输出。
+
+### 2.2 CandidateTrie 多 Token 前缀树与精确树分解概率
+
+针对 Qwen3 分词器将 00]..76] 切分为长度 $L=3$ 的 Token 序列 $(t_{k,1}, t_{k,2}, t_{k,3})$（其中十位 '0'..'7' 对应 Token ID 15..22，个位 '0'..'9' 对应 15..24，闭括号 ']' 对应 60），我们将 77 个候选序列组织为一棵前缀树 $\mathcal{T}$：
+
+text
+Root ()  --[8个有效十位分支 C(root)={15..22}]-->  Depth-1 节点 (t_1)
+         --[每节点10个(或7个)有效个位 C(t_1)]-->  Depth-2 节点 (t_1, t_2)
+         --[确定性唯一分支 C(t_1,t_2)={60(']')}]-->  Leaf 叶子 (类别 k in 0..76)
+
+
+在前缀树的每个内部节点 $u$，仅对其合法子节点 Token 集合 $C(u) \subset V$ 做局部 Softmax 归一化，因此第 $k$ 类意图的精确联合概率定义为路径上各分支条件概率的乘积：
+
+$$P_{\text{Trie}}(y = k \mid x) = \prod_{\ell=1}^{L_k} p\left(t_{k,\ell} \mid x, t_{k,<\ell};\, C(u_{k,\ell-1})\right) = \prod_{\ell=1}^{L_k} \frac{\exp\left(z_{u_{k,\ell-1}}[t_{k,\ell}]\right)}{\sum_{c' \in C(u_{k,\ell-1})} \exp\left(z_{u_{k,\ell-1}}[c']\right)}$$
+
+严格概率归一性性质：由于每个非叶节点 $u$ 的子节点概率之和严格为 $1$（且深度为 2 的节点仅有唯一子节点 ']'，其条件概率恒为 $1$），由数学归纳法可得 $\sum_{k=0}^{76} P_{\text{Trie}}(y = k \mid x) \equiv 1$。实测验证所有测试样本的概率和最大误差仅为 $1.19 \times 10^{-7}$。
+
+在推理阶段，我们采用 Shared-Prefix KV-Cache + DynamicCache.crop() 零拷贝回退：先缓存 $X_{\text{pre}}$ 的 KV 状态，对每个 batch 先并行编码所有查询后缀 $X_{\text{suf}}(x)$ 获根节点 logit；随后仅需对深度为 1 的 8 个十位数字节点依次执行单 Token 前向（每次通过 cache.crop(target_len) 回退 1 个 Token 复原上层上下文状态），即可在无需任何自回归长解码的情况下一次性获得全部 77 类的精确概率分布。
+
+### 2.3 后训练目标函数设计
+
+#### （1）常规监督微调（Standard SFT）与 Tree-Factorized Listwise Loss 对比
+给定真实标签 $y^* \in \{0, \dots, 76\}$ 及其编号 Token 序列 $(t_1^*, t_2^*, t_3^*)$，利用 Teacher Forcing 仅需一次前向传播即可获得预测位点的 Logits $\{z_0, z_1, z_2\}$：
+
+- Standard SFT 在整个词表 $V$ 上优化负对数似然：
+  $$\mathcal{L}_{\text{SFT}} = -\sum_{\ell=1}^{3} \log \frac{\exp(z_{\ell-1}[t_\ell^*])}{\sum_{v \in V} \exp(z_{\ell-1}[v])}$$
+- Tree-Factorized Listwise Loss 严格对齐决策树结构，仅在前缀树每个节点的合法候选分支集合 $C(u_{\ell-1}^*)$ 上计算局部交叉熵损失：
+  $$\mathcal{L}_{\text{Tree}}(\mathcal{T}) = -\sum_{\ell=1}^{3} \log \frac{\exp(z_{\ell-1}[t_\ell^*])}{\sum_{c' \in C(u_{\ell-1}^*)} \exp(z_{\ell-1}[c'])}=-\log P_{\text{Trie}}(y^* \mid x)$$
+  其中 $u_2^*$ 的唯一合法分支为 {']'}，对损失贡献恒为 $0$，从而将全部梯度集中于十位（8 选 1）与个位（10 选 1 或 7 选 1）的候选竞争边界上。
+
+#### （2）KL 散度锚点正则化（决策能力保持）
+为防止模型在意图分类后训练过程中遗忘原有语言建模与跨任务理解能力，我们在查询上下文末尾的 $M=4$ 个非决策锚点 Token（即 </think>\n\nBest answer: [ 前夕的提示位置）上，计算当前微调模型与关闭 LoRA 适配器（model.disable_adapter()）后的冻结原始参考模型 $\theta_{\text{ref}}$ 之间的前向 KL 散度：
+
+$$\mathcal{L}_{\text{KL}} = \frac{1}{M} \sum_{m=1}^{M} D_{\text{KL}}\Big(P_{\theta_{\text{ref}}}(\cdot \mid X_{\text{pre}}, X_{\text{suf}, <m}) \,\Big\|\, P_\theta(\cdot \mid X_{\text{pre}}, X_{\text{suf}, <m})\Big)$$
+
+总训练目标为 $\mathcal{L}_{\text{Total}} = \mathcal{L}_{\text{Tree}}(\mathcal{T}) + \beta \mathcal{L}_{\text{KL}}$，其中超参数 $\beta \in \{0, 0.05, 0.20\}$ 控制专业化适配与通用语言保持之间的权衡。
+
+#### （3）困难负例动态子树训练与混合目标
+基于验证集预测概率矩阵统计类间混淆分布，为每个真实意图 $y^*$ 挖掘最易混淆的 Top-$K$（$K=15$）困难负例集合 $\mathcal{N}_K(y^*)$。与仅在窄子集上训练不同（避免丢失对剩余 61 个远端类别的抑制能力），我们为子集 $\mathcal{S} = \{y^*\} \cup \mathcal{N}_K(y^*)$ 动态构建紧凑子前缀树 $\mathcal{T}_{\mathcal{S}}$，构造全树与困难子树混合损失，并设置同等规模的随机负例（RandomNeg）作为严格对照组：
+
+$$\mathcal{L}_{\text{MixNeg}} = 0.5\,\mathcal{L}_{\text{Tree}}(\mathcal{T}_{\text{all}}) + 0.5\,\mathcal{L}_{\text{Tree}}(\mathcal{T}_{\mathcal{S}}) + \beta\,\mathcal{L}_{\text{KL}}$$
+
+#### （4）可靠性优化与顺序扰动鲁棒训练
+- 免训练消偏（AnyJev）：通过空查询（"N/A"、""、"unknown query"）平均预测估计模型对 77 个槽位编号的先验偏置 $P_0(k)$，做先验除权归一化 $\tilde{P}(k \mid x) \propto P(k \mid x) / P_0(k)^\alpha$（验证集寻优得 $\alpha=0.8$）；同时通过 4 组均匀循环移位（Cyclic-4）对齐平均消除选项顺序偏置。
+- 验证集温度缩放（Temperature Scaling）：利用 scipy.optimize.minimize_scalar 在 1,000 条验证集上最小化负对数似然拟合最优温度 $T^*$，以 $P_T(k \mid x) = \text{softmax}(\log P_{\text{Trie}}(k \mid x) / T^*)$ 校准预测置信度并降低 ECE。
+- 候选顺序扰动训练（OrderPerturb）：在每个训练 mini-batch 动态采样随机置换 $\pi_t \in \mathfrak{S}_{77}$ 重排候选列表并映射金标准槽位下标，迫使模型学习意图语义描述与用户提问的匹配而非死记硬背槽位号 [00]..[76]。
+
+### 2.4 核心训练与推理伪代码
+
+text
+算法 1：Shared-Prefix KV-Cache 下的树分解后训练与推理流程
+输入：基座模型 M (Qwen3-0.6B), LoRA 参数 θ, 训练集 D_tr, 共享前缀 P_base, 候选前缀树 T
+---------------------------------------------------------------------------
+[训练阶段]
+1. 若不使用顺序扰动，预先在冻结模型 θ_ref 下计算参考前缀缓存 KV_ref = M_ref(P_base)
+2. For each mini-batch B in D_tr:
+     a. 若为 OrderPerturb，采样随机置换 π 重排候选前缀 P_π 并映射槽位标签 y_slot = π^{-1}(y)
+     b. 构造左填充后缀序列 S = LeftPad([Query_i || Code(y_slot_i)])，保持末尾严格对齐
+     c. 每隔 8 步（或新置换时）更新可微/准静态前缀缓存 KV_cur = M_θ(P, use_cache=True)
+     d. 以 logits_to_keep=7 执行后缀前向传播，仅取末尾 7 个位点的 logits Z[:, -7:, :]
+     e. 若为 SFT: 计算 Z[:, 3:6, :] 在全词表上的 CrossEntropy
+        否则: 提取 Z[:, 3:6, :] 计算 Tree-Factorized Listwise Loss (全树或 0.5 全树 + 0.5 子树)
+     f. 若 β > 0: 用 M_ref + KV_ref 计算前 4 个锚点位置的前向 KL 散度 L_KL
+     g. 反向传播 L_main + β*L_KL 并以 Cosine 调度更新 LoRA 权重
+---------------------------------------------------------------------------
+[推理阶段]
+1. 预计算一次共享前缀缓存 KV_pre = M_θ(P_base)
+2. 对每个测试 batch：左填充编码 Query 后缀，复用 KV_pre 前向得到根节点 logits 与缓存 C_ctx
+3. For d_tok in ['0','1','2','3','4','5','6','7'] (8 个十位分支):
+     a. 若非首个分支，调用 C_ctx.crop(base_len) 原地回退 1 个 Token
+     b. 单步输入 d_tok 前向获取 Depth-1 节点 logits
+4. 按 CandidateTrie 路径累加各节点局部 log_softmax，输出归一化 77 维概率 P_Trie(y|x)
+
+
+### 2.5 工程实现细节与踩坑记录
+
+1. 云端 Ascend 镜像 triton 3.6.0 与 torch_npu 2.6.0 导入冲突修复：初次启动 ModelArts PyTorch-2.6.0 镜像时，导入 torch_npu 触发 torch._inductor.runtime.hints 报错 ImportError: cannot import name 'AttrsDescriptor' from 'triton.compiler.compiler'（镜像内预装了新版 triton 3.6.0，而 torch 2.6.0 编译期依赖 triton 3.2.0 的旧接口）。本实验未依赖 Triton 编译，通过在 run_cloud_all.sh 启动阶段自动检测并卸载冲突包 triton 后，torch_npu 立即正常激活（NPU OK: True）。
+2. transformers 跨版本 DynamicCache.crop() 与 eager 注意力适配：transformers 4.x 中 DynamicCache.crop(max_length) 接收正数目标长度，而 transformers 5.x 改为接收负数偏移 crop(-1)。我们在 kv_cache_utils.py 中封装了版本自适应裁剪函数 crop_cache_last_token()；同时在 Ascend torch_npu 上启用 eager 注意力并配合全 28 层 LoRA（r=16, alpha=32，可训练参数 4,587,520，仅占总参数 0.76%），确保前向与反传全程无 NaN。
+3. 左填充后缀对齐与 logits_to_keep 显存/算力优化：若直接在训练期对长达 ~760 Token 的全序列输出 [B, L, 151936] 词表投影，fp16 显存和计算时间都会暴涨。我们利用左填充将所有样本后缀末尾统一对齐到最右侧，配合 logits_to_keep=7 只投影最末尾 7 个位置（4 个 KL 锚点位 + 3 个决策位），在 Ascend 910B 上实测训练步长稳定在 345.5 ms/step（bs=16），使全套 7 组模型在分层采样 4,556 条真实样本（每类约 59–60 条，全覆盖 77 类）上各训练 2 个 Epoch 得以在一小时内顺利完成。
+
+---
+
+## 三、Experiment Results（实验结果与深度分析）
+
+### 3.1 云端运行环境确认与安全停机留痕
+
+实验全程在华为云 ModelArts 西南-贵阳一（cn-southwest-2）nlp-topic3-pytorch 实例上跑通。图 1 展示了 JupyterLab 终端内 PyTorch-2.6.0 环境下跑完 Step 4 全量评测与类别顺序扰动实验后的日志输出；实验结果包下载回本地后，已及时在控制台将该实例停止（见图 2），避免持续计费。
+
+
+
+### 3.2 数据集划分与 CandidateTrie 等价性验证
+
+- 数据划分：从官方 BANKING77 的 10,003 条训练集中按 77 类严格分层抽取 1,000 条作为固定验证集（用于调优先验系数 $\alpha$、拟合校准温度 $T^*$、挖掘 Top-15 困难负例及定位 Top-20 易混类别），从剩余 9,003 条中按每类均匀分层采样 4,556 条作为训练集，官方 3,080 条测试集全程严格隔离仅用于最终评估；另取 google/boolq 验证集前 500 条测试跨任务零样本迁移。
+- Trie 数学与 KV-Cache 等价性校验（01_setup_and_verify.py 实测）：在 12 条验证样本上对比无缓存逐条 UncachedTrieEngine 与共享前缀缓存 CachedTrieEngine（bs=4），两者预测分布的最大绝对误差 max_abs_diff = 0.005723（float16 精度下），Top-1 预测一致率达 100.0%，77 类概率之和最大偏差 1.19e-7，同时 bs=4 推理耗时从 640.41 ms/sample 降至 169.21 ms/sample（3.78 倍加速）。
+
+### 3.3 BANKING77 3,080 条全量测试集主对比表
+
+表 1 汇总了基础模型、免训练 AnyJev 消偏以及 7 组 LoRA 后训练方案在全部 3,080 条 BANKING77 测试样本上的分类性能、概率校准度、通用语言保持、跨任务迁移与批处理推理延迟：
+
+| 实验方法 | Acc | Mac-F1 | Conf-F1 | ECE (前/后) | NLL | Brier | PPL | BoolQ | 延迟(bs32) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Base-Generative (AR) | 14.09% | 0.1103 | — | — | — | — | 59.10 | 56.80% | 19.67 ms |
+| Base-Trie (Zero-Shot) | 18.80% | 0.1494 | 0.0307 | 0.3877 / 0.0493 | 5.430 | 1.105 | 59.10 | 56.80% | 29.69 ms |
+| Base-AnyJev (Prior α=0.8) | 19.81% | 0.1685 | 0.0440 | 0.3516 / — | 4.834 | 1.066 | 59.10 | 56.80% | 29.69 ms |
+| Base-AnyJev (Cyclic-4 + Prior) | 19.77% | 0.1541 | 0.1032 | 0.1689 / — | 3.844 | 0.950 | 59.10 | 56.80% | 118.51 ms |
+| SFT-LoRA (Generative AR) | 74.16% | 0.7356 | 0.6648 | — | — | — | 55.31 | 64.00% | 27.88 ms |
+| SFT-LoRA (Trie Eval) | 82.86% | 0.8285 | 0.8434 | 0.0288 / 0.0149 | 0.712 | 0.247 | 55.31 | 64.00% | 37.36 ms |
+| Tree-Listwise (β=0) | 82.82% | 0.8277 | 0.8378 | 0.0331 / 0.0159 | 0.713 | 0.249 | 55.41 | 63.60% | 36.98 ms |
+| Tree-Listwise + KL (β=0.05) | 83.15% | 0.8305 | 0.8372 | 0.0224 / 0.0221 | 0.691 | 0.242 | 57.51 | 60.40% | 37.45 ms |
+| Tree-Listwise + KL (β=0.20) | 82.95% | 0.8293 | 0.8445 | 0.0284 / 0.0228 | 0.709 | 0.244 | 55.42 | 61.40% | 37.30 ms |
+| Tree + RandomNeg + KL (β=0.05) | 83.77% | 0.8373 | 0.8460 | 0.0154 / 0.0160 | 0.682 | 0.236 | 56.15 | 58.40% | 37.52 ms |
+| Tree + HardNeg + KL (β=0.05) | 82.89% | 0.8279 | 0.8319 | 0.0159 / 0.0223 | 0.728 | 0.250 | 56.78 | 67.00% | 38.88 ms |
+| Tree + OrderPerturb + KL (β=0.05) | 64.22% | 0.6173 | 0.4864 | 0.0224 / 0.0269 | 1.570 | 0.475 | 56.08 | 40.00% | 40.84 ms |
+
+> 注：表中 Base-Trie + TempCalib 拟合温度为 $T^* = 3.16$；后训练各组温度 $T^* \in [0.97, 1.09]$；训练耗时（每组 2 Epochs / 4,556 样本）：SFT 196.6s、Tree-Listwise (β=0) 215.9s、Tree+KL 293.6s–295.9s、RandomNeg/HardNeg 315.9s–318.4s、OrderPerturb 397.2s。
+
+
+### 3.4 深入实验分析：方法优越性与局限性讨论
+
+#### 1. 结构化 Trie 推理对零样本与微调模型的“双重增益”
+- 零样本阶段：Qwen3-0.6B 面对 77 个细粒度选项的零样本自回归生成仅有 14.09% 准确率（主要受限于微弱的小模型无法在首次前向稳健对齐长列表末尾编号），而改用 CandidateTrie 后准确率直接升至 18.80%（+4.71%）；叠加 AnyJev 先验消除（$\alpha=0.8$）后进一步提升至 19.81%，循环轮转（Cyclic-4）则将原本几乎坍塌的 Top-20 易混类 F1 从 0.0307 拉升超过 3 倍至 0.1032，并把 ECE 从 0.3877 压低至 0.1689。
+- 后训练阶段（关键发现）：将同一组 SFT-LoRA 权重分别以自回归生成（74.16%）与 CandidateTrie 路径联合概率（82.86%）进行评测，准确率相差高达 +8.70 个百分点！原因在于：自回归贪心解码会在第一个十位数字出现微弱波动或偶发前缀空格/格式干扰时提前锁死错误路径（SFT Generative 平均生成 7.72 个 Token），而 CandidateTrie 能够在十位和个位两层同时保留竞争分支，依据精确路径联合概率全局择优。
+
+#### 2. 推理延迟剖析：硬件 Dispatch 开销与批处理吞吐特性
+如图 4 所示，在单条在线测试（bs=1）下，Generative AR（1236.2 ms）、Uncached Trie（1443.2 ms）与 Cached Trie（1438.8 ms）差距不大；而在 bs=4 探针中缓存加速比达 3.78 倍（640.4 ms → 169.2 ms），在 bs=32 批量吞吐下 Cached Trie 延迟骤降至 29.69 ms/sample（相比 bs=1 提升 48 倍）。
+在 Ascend 910B torch_npu + eager 模式下，单次 bs=1 触发 8 轮 DynamicCache.crop() 和 1-Token 算子下发的 Python/ACL 调度固有开销约 ~1.4 秒，几乎不随 batch 增大而线性增长；而当 bs=32 时共享前缀缓存免除了 32 次 721-Token 重复 Prefill 的计算量，成功将单样本摊薄延迟压低至 30 ms 级别。
+
+
+#### 3. 决策可靠性优化（ECE）与可靠性曲线
+如图 5 所示，未经训练的 Base-Trie 呈现出极端的过度自信（Overconfidence）：当平均置信度高达 0.8–0.98 时，真实准确率仅 0.25–0.61（ECE = 0.3877）。通过 1,000 条验证集拟合 $T^* = 3.16$ 进行温度缩放后，ECE 暴降 87% 至 0.0493，NLL 从 5.430 降至 3.609。经过 Tree-Listwise + KL 与 RandomNeg/HardNeg 后训练的模型本身已具备接近理想的原生校准度（ECE 低至 0.0154–0.0224，最优温度 $T^* \approx 1.02$），可靠性曲线紧密贴合对角线，说明局部归一化树损失天然有助于概率校准。
+
+
+#### 4. KL 散度锚点与跨任务泛化（BoolQ & 通用语料 PPL）
+如图 6 所示，Base 模型通用探测语料 PPL 为 59.10、BoolQ 零样本准确率为 56.80%。
+
+- 加入 KL Anchor (β=0.05) 后，模型在保持通用 PPL 最接近基座（57.51，仅偏移 1.59，低于无 KL 组 55.41 与 SFT 55.31 的分布漂移）的同时，将 BANKING77 准确率从 82.82% 提升至 83.15%。
+- 更值得关注的是，所有在 BANKING77 结构化决策格式上做过后训练的模型（除过拟合随机重排噪声的 OrderPerturb 外）在跨任务 BoolQ 上的准确率均由 56.80% 明显提升至 58.40%–67.00%（Tree + HardNeg + KL 达到最高 67.00%, +10.2%），验证了论文 *LLM-as-Jev* 的核心结论——唤醒模型内部 [ID] 结构化选择接口本身具有正向跨任务泛化效应。
+
+
+#### 5. 困难负例 vs 随机负例的“反直觉”现象与局限性分析（重要洞察）
+从表 1 和图 7 可以观察到一个极具研究价值的真实结果：Tree + RandomNeg + KL 取得了全场最高准确率 83.77%（Macro-F1 0.8373，Top-20 易混类 F1 0.8460），略高于静态困难负例组 Tree + HardNeg + KL（82.89%）。
+
+- 局限性与机制剖析：本实验中的困难负例是在训练开始前仅基于零样本基座模型（准确率仅 18.80%）的验证集预测分布一次性静态挖掘的。零样本基座模型存在严重的数字槽位偏置（例如重度偏爱编号 70..76），因此挖掘出的所谓“困难负例”混杂了大量基座编号偏置而非真实微调后的语义混淆边界；相反，RandomNeg 在每步为样本动态随机采样 15 个负例构建随机子前缀树，相当于在候选空间施加了类似 Sampled Softmax / DropClass 的随机正则化，从而有效抑制了过拟合并取得了最高精度。未来若改为Epoch 间在线动态重挖困难负例（Online Hard-Negative Refresh），有望真正释放困难负例在语义边界上的潜力。
+- 右侧图 7 的 Top-12 易混类别归一化混淆矩阵也显示，经过后训练优化后绝大多数高难类别已集中于对角线，残留误判主要集中在语义高度重叠的相邻对（如 verify_my_identity 与 unable_to_verify_identity 之间）。
+
+
+#### 6. 候选顺序扰动鲁棒性与 BONUS：Agent 工具选择性路由
+- 类别顺序扰动鲁棒性（图 8 左，500 条测试样本 × 4 组置换）：固定顺序训练的 Tree+KL 在原始顺序下可达 85.60%，但在打乱顺序后骤降至 47.00%–55.40%（4 组均值 60.10%，标准差 15.03%，预测翻转率高达 47.53%），暴露出固定提示模板下的强槽位记忆；而 Tree + OrderPerturb + KL 将翻转率显著降低 11.66 个百分点至 35.87%、标准差腰斩至 6.14%、四序平均准确率反超至 64.70%。但受限于仅 2 个 Epoch 的训练预算，每个 batch 遭遇全新 77 槽位排列导致其标准顺序精度尚未充分收敛（70.60%），表明顺序不变性训练需要更长训练周期或解耦类别名称 Embedding。
+- BONUS：12 类客服 API 工具选择性路由（图 8 右）：将 77 个细粒度意图聚合为 12 个真实银行客服工具（如 card_logistics_tracker、card_security_freeze、fx_and_currency_service 等），Tree+HardNeg 的全覆盖工具路由准确率从基座 32.63% 跃升至 89.87%（SFT-Trie 为 90.19%）。利用校准后的结构化概率做置信度门控：当阈值 $\tau = 0.90$ 时，69.09% 的请求可由小模型 System-1 自动毫秒级直连工具，准确率达 98.68%（错误风险仅 1.32%）；当 $\tau = 0.95$ 时，55.94% 的请求路由准确率更达 99.25%，仅将低置信疑难请求升级至大模型或人工处理，完美验证了 Jev 决策模型在大小模型协同与 Agent 路由中的落地价值。
+
+
+### 3.5 真实样本定性分析（Case Study）
+
+从 case_studies.json 自动抽取的 6 条真实 BANKING77 测试集样本进一步印证了各机制的实际行为：
+
+| 类型 | 样本原文摘要 | 真实意图 | 对比模型预测结果与分析 |
+| :--- | :--- | :--- | :--- |
+| 生成失误 vs 结构化修正 | te_1: *"I still have not received my new card, I ordered over a week ago."* | card_arrival | Base-Gen: pending_transfer；Base-Trie: cancel_transfer；Tree+KL：card_arrival（置信度 0.8477），微调后彻底脱离槽位偏置。 |
+| 易混类精细区分 | te_210: *"I used the city centre ATM to get some cash, but the machine declined my card. My account shows that transaction is still pending..."* | pending_cash_withdrawal | SFT 误判为 declined_cash_withdrawal（置信度 0.5271，被文本中的 "declined" 关键词误导）；Tree+HardNeg 综合上下文准确判为 pending_cash_withdrawal（置信度 0.6834）。 |
+| 校准双峰不确定性 | te_5: *"When will I get my card?"* | card_arrival | 校准后模型给出合理双峰分布：Top-1 card_delivery_estimate (0.543)、Top-2 card_arrival (0.329)——原句语义本身同时指向物流预计时间与卡片到货状态，高质量校准概率为下游系统提供了直接转交澄清或联合检索的可靠信号。 |
+
+---
+
+## 四、5 人小组合作分工对应参考（若用于小组提交）
+
+若将本套架构与实验作为 5 人小组大作业 提交，可严格按照以下等权重模块边界（每人 20%）分配报告撰写与录屏讲解职责：
+
+| 成员（建议占比） | 负责模块与代码文件 | 核心交付与讲解要点 |
+| :---: | :--- | :--- |
+| 成员 1 (20%) | 数据工程与 Prompt 架构（src/data.py、src/config.py） | BANKING77 分层切分、BoolQ / 12 类 Agent 工具映射、Qwen3 非思考模板与共享前缀构造 |
+| 成员 2 (20%) | CandidateTrie 与加速引擎（src/trie.py、src/kv_cache_utils.py、src/engine.py） | 多 Token 前缀树概率归一性证明、Shared-Prefix KV-Cache 与 crop() 零拷贝加速及 AnyJev 消偏 |
+| 成员 3 (20%) | SFT 与 Tree-Listwise + KL 后训练（src/trainer.py、scripts/03_train_models.py） | 全词表 SFT vs 树分解列表损失对比、KL 散度锚点保护实验与 BoolQ 跨任务泛化分析 |
+| 成员 4 (20%) | 负例采样、ECE 校准与鲁棒性（src/metrics.py、scripts/04_eval_all_and_bonus.py） | RandomNeg vs HardNeg 反直觉现象剖析、Reliability Diagram、顺序扰动翻转率实验 |
+| 成员 5 (20%) | Agent 工具路由 BONUS、可视化与报告录屏（scripts/05~06、report/） | Risk-Coverage 选择性路由网关验证、6 张高清实验图绘制、报告统筹与 16 分录屏展示 |
+
+---
+
+## 五、References & AI 使用声明
+
+### 参考文献
+1. *LLM-as-Jev: LLMs Are Already Jev-Style Decision Models — When and How to Fine-Tune Them*. arXiv:2610.02076, 2026.
+2. *Releasing the Inner Jev: A Simple Recipe for Open Decision Models*. arXiv:2610.17205, 2026.
+3. Nokia Applied Research. *AnyJev: Turn Any LLM into a Jev-Style Decision Model*. <https://github.com/nokia-applied-research/AnyJev>
+4. Casanueva I. et al. *Efficient Intent Detection with Dual Sentence Encoders* (BANKING77). ACL Workshop on NLP for Conversational AI, arXiv:2003.04807, 2020.
+5. Clark C. et al. *BoolQ: Exploring the Surprising Difficulty of Natural Yes/No Questions*. NAACL 2019.
+6. Hu E. J. et al. *LoRA: Low-Rank Adaptation of Large Language Models*. ICLR 2022.
+7. Guo C. et al. *On Calibration of Modern Neural Networks* (ECE & Temperature Scaling). ICML 2017.
+8. Qwen Team. *Qwen3 Technical Report*. 2025–2026.
+
+### AI 使用声明
+本大作业在框架搭建（CandidateTrie 前缀树概率引擎、Shared-Prefix KV-Cache 跨版本适配）、华为云 triton/torch_npu 环境排障脚本编写、实验结果图表绘制以及报告 Markdown 转 Word/PDF 格式排版脚本编写过程中使用了 AI 编程助手辅助。所有实验数据（包括 3,080 条 BANKING77 测试指标、500 条 BoolQ 迁移结果、延迟基准、训练损耗日志及 Case Study 原文）均来自华为云 ModelArts 1 * ascend-snt9b1 实例的真实运行输出并逐项核验无误。

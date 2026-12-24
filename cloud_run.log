@@ -1,0 +1,136 @@
+/home/ma-user/anaconda3/envs/PyTorch-2.6.0/lib/python3.11/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/latest owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+/home/ma-user/anaconda3/envs/PyTorch-2.6.0/lib/python3.11/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/8.2.RC1/aarch64-linux/ascend_toolkit_install.info owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+/home/ma-user/anaconda3/envs/PyTorch-2.6.0/lib/python3.11/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/latest owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+/home/ma-user/anaconda3/envs/PyTorch-2.6.0/lib/python3.11/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/8.2.RC1/aarch64-linux/ascend_toolkit_install.info owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+Using device: npu:0, dtype: torch.float16, transformers=4.53.1
+Candidate tokenizations: {'00]': [15, 15, 60], '07]': [15, 22, 60], '42]': [19, 17, 60], '76]': [22, 21, 60], '0]': [15, 60], '1]': [16, 60]}
+CandidateTrie built: classes=77, non_trivial_nodes=9, max_len=3
+BANKING77: train=9003, val=1000, test=3080 | BoolQ=500
+Equivalence check (dtype=torch.float16): max_abs_diff=0.005723, sum_err=1.19e-07, top1_agree=100.0%
+Probe Latency: Uncached(bs=1)=640.41 ms/sample | Cached(bs=4)=169.21 ms/sample (speedup=3.78x)
+Training step benchmark (bs=16): 345.5 ms/step -> ~194.5 s/epoch on full 9003 samples
+Saved results/env_and_verification.json
+/home/ma-user/anaconda3/envs/PyTorch-2.6.0/lib/python3.11/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/latest owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+/home/ma-user/anaconda3/envs/PyTorch-2.6.0/lib/python3.11/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/8.2.RC1/aarch64-linux/ascend_toolkit_install.info owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+/home/ma-user/anaconda3/envs/PyTorch-2.6.0/lib/python3.11/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/latest owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+/home/ma-user/anaconda3/envs/PyTorch-2.6.0/lib/python3.11/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/8.2.RC1/aarch64-linux/ascend_toolkit_install.info owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+Evaluating Base-Trie on validation split (1,000 samples)...
+Tuned AnyJev prior alpha=0.8, top confusable=[76, 75, 72, 71, 70, 69, 68, 65]
+Evaluating Base-Trie on full 3,080 test samples...
+Evaluating AnyJev Cyclic-4 Rotation on full 3,080 test samples...
+Evaluating Text-Generative baseline on full 3,080 test samples...
+Running online (bs=1) latency benchmark...
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+Evaluating Base General PPL & BoolQ(500)...
+
+=== Baseline Summary (BANKING77 3,080 Test Samples) ===
+  Base-Generative (AR)           | Acc=14.09% | MacF1=0.1103 | ECE=None | Lat(bs32)=19.67 ms
+  Base-Trie (Zero-Shot)          | Acc=18.80% | MacF1=0.1494 | ECE=0.3877 | Lat(bs32)=29.69 ms
+  Base-Trie + TempCalib          | Acc=18.80% | MacF1=0.1494 | ECE=0.0493 | Lat(bs32)=29.69 ms
+  Base-AnyJev (Prior a=0.8)      | Acc=19.81% | MacF1=0.1685 | ECE=0.3516 | Lat(bs32)=29.69 ms
+  Base-AnyJev (Cyclic-4 + Prior) | Acc=19.77% | MacF1=0.1541 | ECE=0.1689 | Lat(bs32)=118.51 ms
+Base General PPL=59.098, Base BoolQ(n=500) Acc=56.80%
+Online Latency (bs=1): {'bs1_generative_ar': 1236.23, 'bs1_uncached_trie': 1443.19, 'bs1_cached_trie': 1438.76, 'bs32_generative_ar': 19.67, 'bs32_cached_trie': 29.69}
+/home/ma-user/anaconda3/envs/PyTorch-2.6.0/lib/python3.11/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/latest owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+/home/ma-user/anaconda3/envs/PyTorch-2.6.0/lib/python3.11/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/8.2.RC1/aarch64-linux/ascend_toolkit_install.info owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+/home/ma-user/anaconda3/envs/PyTorch-2.6.0/lib/python3.11/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/latest owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+/home/ma-user/anaconda3/envs/PyTorch-2.6.0/lib/python3.11/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/8.2.RC1/aarch64-linux/ascend_toolkit_install.info owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+Device=npu:0, avg_step_ms=345.5 -> train_limit=4620
+
+=== Training sft (method=sft, beta=0.0, epochs=2, n=4620) ===
+  [sft beta=0.0] Epoch 1/2: total=0.6032, main=0.6032, kl=0.0000
+  [sft beta=0.0] Epoch 2/2: total=0.2297, main=0.2297, kl=0.0000
+
+=== Training listwise_beta0 (method=listwise_trie, beta=0.0, epochs=2, n=4620) ===
+  [listwise_trie beta=0.0] Epoch 1/2: total=1.7968, main=1.7968, kl=0.0000
+  [listwise_trie beta=0.0] Epoch 2/2: total=0.6779, main=0.6779, kl=0.0000
+
+=== Training listwise_kl_005 (method=listwise_kl, beta=0.05, epochs=2, n=4620) ===
+  [listwise_kl beta=0.05] Epoch 1/2: total=1.8152, main=1.7887, kl=0.5296
+  [listwise_kl beta=0.05] Epoch 2/2: total=0.7258, main=0.6869, kl=0.7792
+
+=== Training listwise_kl_020 (method=listwise_kl, beta=0.2, epochs=2, n=4620) ===
+  [listwise_kl beta=0.2] Epoch 1/2: total=1.8939, main=1.8044, kl=0.4474
+  [listwise_kl beta=0.2] Epoch 2/2: total=0.8211, main=0.7031, kl=0.5899
+
+=== Training listwise_random_neg (method=listwise_random_neg, beta=0.05, epochs=2, n=4620) ===
+  [listwise_random_neg beta=0.05] Epoch 1/2: total=1.5271, main=1.4996, kl=0.5502
+  [listwise_random_neg beta=0.05] Epoch 2/2: total=0.6069, main=0.5660, kl=0.8191
+
+=== Training listwise_hard_neg (method=listwise_hard_neg, beta=0.05, epochs=2, n=4620) ===
+  [listwise_hard_neg beta=0.05] Epoch 1/2: total=1.5208, main=1.4918, kl=0.5788
+  [listwise_hard_neg beta=0.05] Epoch 2/2: total=0.6151, main=0.5724, kl=0.8551
+
+=== Training listwise_order_perturb (method=listwise_order_perturb, beta=0.05, epochs=2, n=4620) ===
+  [listwise_order_perturb beta=0.05] Epoch 1/2: total=2.4844, main=2.4635, kl=0.4171
+  [listwise_order_perturb beta=0.05] Epoch 2/2: total=1.6934, main=1.6666, kl=0.5356
+
+All 7 LoRA variants trained and saved to checkpoints/.
+/home/ma-user/anaconda3/envs/PyTorch-2.6.0/lib/python3.11/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/latest owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+/home/ma-user/anaconda3/envs/PyTorch-2.6.0/lib/python3.11/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/8.2.RC1/aarch64-linux/ascend_toolkit_install.info owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+/home/ma-user/anaconda3/envs/PyTorch-2.6.0/lib/python3.11/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/latest owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+/home/ma-user/anaconda3/envs/PyTorch-2.6.0/lib/python3.11/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/8.2.RC1/aarch64-linux/ascend_toolkit_install.info owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+
+Evaluating SFT-LoRA (Trie Eval) from /home/ma-user/work/topic3_run/checkpoints/sft...
+  -> Acc=82.86%, MacF1=0.8285, ConfF1=0.8434, ECE=0.0288->0.0149 (T*=1.07), PPL=55.308, BoolQ=64.00%
+  -> SFT Generative AR: Acc=74.16%, Lat=27.88 ms, Invalid=0.03%
+
+Evaluating Tree-Listwise (beta=0) from /home/ma-user/work/topic3_run/checkpoints/listwise_beta0...
+  -> Acc=82.82%, MacF1=0.8277, ConfF1=0.8378, ECE=0.0331->0.0159 (T*=1.09), PPL=55.407, BoolQ=63.60%
+
+Evaluating Tree-Listwise + KL (beta=0.05) from /home/ma-user/work/topic3_run/checkpoints/listwise_kl_005...
+  -> Acc=83.15%, MacF1=0.8305, ConfF1=0.8372, ECE=0.0224->0.0221 (T*=1.02), PPL=57.511, BoolQ=60.40%
+
+Evaluating Tree-Listwise + KL (beta=0.20) from /home/ma-user/work/topic3_run/checkpoints/listwise_kl_020...
+  -> Acc=82.95%, MacF1=0.8293, ConfF1=0.8445, ECE=0.0284->0.0228 (T*=0.97), PPL=55.418, BoolQ=61.40%
+
+Evaluating Tree + RandomNeg + KL from /home/ma-user/work/topic3_run/checkpoints/listwise_random_neg...
+  -> Acc=83.77%, MacF1=0.8373, ConfF1=0.8460, ECE=0.0154->0.0160 (T*=1.02), PPL=56.150, BoolQ=58.40%
+
+Evaluating Tree + HardNeg + KL from /home/ma-user/work/topic3_run/checkpoints/listwise_hard_neg...
+  -> Acc=82.89%, MacF1=0.8279, ConfF1=0.8319, ECE=0.0159->0.0223 (T*=1.03), PPL=56.778, BoolQ=67.00%
+
+Evaluating Tree + OrderPerturb + KL from /home/ma-user/work/topic3_run/checkpoints/listwise_order_perturb...
+  -> Acc=64.22%, MacF1=0.6173, ConfF1=0.4864, ECE=0.0224->0.0269 (T*=0.97), PPL=56.084, BoolQ=40.00%
+
+Running category order perturbation robustness evaluation...
+  Base-Trie (Zero-Shot): MeanAcc=17.65%, FlipRate=91.80%
+  Tree-Listwise + KL (Fixed Order): MeanAcc=60.10%, FlipRate=47.53%
+  Tree + OrderPerturb + KL: MeanAcc=64.70%, FlipRate=35.87%
+
+Saved post_train_metrics.json, bonus_and_robustness.json, and case_studies.json.

@@ -1,0 +1,232 @@
+{
+  "order_perturbation": [
+    {
+      "model": "Base-Trie (Zero-Shot)",
+      "accs_per_order": [
+        0.25,
+        0.244,
+        0.114,
+        0.098
+      ],
+      "mean_acc": 0.1765,
+      "std_acc": 0.0708,
+      "mean_flip_rate": 0.918
+    },
+    {
+      "model": "Tree-Listwise + KL (Fixed Order)",
+      "accs_per_order": [
+        0.856,
+        0.554,
+        0.524,
+        0.47
+      ],
+      "mean_acc": 0.601,
+      "std_acc": 0.1503,
+      "mean_flip_rate": 0.4753
+    },
+    {
+      "model": "Tree + OrderPerturb + KL",
+      "accs_per_order": [
+        0.706,
+        0.71,
+        0.576,
+        0.596
+      ],
+      "mean_acc": 0.647,
+      "std_acc": 0.0614,
+      "mean_flip_rate": 0.3587
+    }
+  ],
+  "agent_tool_routing": {
+    "num_tools": 12,
+    "base_trie_tool_acc": 0.3263,
+    "sft_tool_acc": 0.9019,
+    "hardneg_tool_acc": 0.8987,
+    "risk_coverage_base": [
+      {
+        "threshold": 0.0,
+        "coverage": 1.0,
+        "selective_acc": 0.3263,
+        "risk": 0.6737
+      },
+      {
+        "threshold": 0.3,
+        "coverage": 0.9494,
+        "selective_acc": 0.3352,
+        "risk": 0.6648
+      },
+      {
+        "threshold": 0.5,
+        "coverage": 0.6929,
+        "selective_acc": 0.3791,
+        "risk": 0.6209
+      },
+      {
+        "threshold": 0.6,
+        "coverage": 0.5325,
+        "selective_acc": 0.4213,
+        "risk": 0.5787
+      },
+      {
+        "threshold": 0.7,
+        "coverage": 0.4045,
+        "selective_acc": 0.4422,
+        "risk": 0.5578
+      },
+      {
+        "threshold": 0.8,
+        "coverage": 0.2747,
+        "selective_acc": 0.5012,
+        "risk": 0.4988
+      },
+      {
+        "threshold": 0.85,
+        "coverage": 0.2123,
+        "selective_acc": 0.5275,
+        "risk": 0.4725
+      },
+      {
+        "threshold": 0.9,
+        "coverage": 0.161,
+        "selective_acc": 0.5685,
+        "risk": 0.4315
+      },
+      {
+        "threshold": 0.95,
+        "coverage": 0.1078,
+        "selective_acc": 0.6355,
+        "risk": 0.3645
+      },
+      {
+        "threshold": 0.98,
+        "coverage": 0.075,
+        "selective_acc": 0.7316,
+        "risk": 0.2684
+      }
+    ],
+    "risk_coverage_hardneg_uncal": [
+      {
+        "threshold": 0.0,
+        "coverage": 1.0,
+        "selective_acc": 0.899,
+        "risk": 0.101
+      },
+      {
+        "threshold": 0.3,
+        "coverage": 0.9906,
+        "selective_acc": 0.904,
+        "risk": 0.096
+      },
+      {
+        "threshold": 0.5,
+        "coverage": 0.9432,
+        "selective_acc": 0.9274,
+        "risk": 0.0726
+      },
+      {
+        "threshold": 0.6,
+        "coverage": 0.9107,
+        "selective_acc": 0.9422,
+        "risk": 0.0578
+      },
+      {
+        "threshold": 0.7,
+        "coverage": 0.8724,
+        "selective_acc": 0.9557,
+        "risk": 0.0443
+      },
+      {
+        "threshold": 0.8,
+        "coverage": 0.8136,
+        "selective_acc": 0.9693,
+        "risk": 0.0307
+      },
+      {
+        "threshold": 0.85,
+        "coverage": 0.7708,
+        "selective_acc": 0.9781,
+        "risk": 0.0219
+      },
+      {
+        "threshold": 0.9,
+        "coverage": 0.7101,
+        "selective_acc": 0.9854,
+        "risk": 0.0146
+      },
+      {
+        "threshold": 0.95,
+        "coverage": 0.5864,
+        "selective_acc": 0.9922,
+        "risk": 0.0078
+      },
+      {
+        "threshold": 0.98,
+        "coverage": 0.4055,
+        "selective_acc": 0.9944,
+        "risk": 0.0056
+      }
+    ],
+    "risk_coverage_hardneg_cal": [
+      {
+        "threshold": 0.0,
+        "coverage": 1.0,
+        "selective_acc": 0.8987,
+        "risk": 0.1013
+      },
+      {
+        "threshold": 0.3,
+        "coverage": 0.9899,
+        "selective_acc": 0.9036,
+        "risk": 0.0964
+      },
+      {
+        "threshold": 0.5,
+        "coverage": 0.937,
+        "selective_acc": 0.9314,
+        "risk": 0.0686
+      },
+      {
+        "threshold": 0.6,
+        "coverage": 0.9052,
+        "selective_acc": 0.9448,
+        "risk": 0.0552
+      },
+      {
+        "threshold": 0.7,
+        "coverage": 0.8659,
+        "selective_acc": 0.958,
+        "risk": 0.042
+      },
+      {
+        "threshold": 0.8,
+        "coverage": 0.8,
+        "selective_acc": 0.9732,
+        "risk": 0.0268
+      },
+      {
+        "threshold": 0.85,
+        "coverage": 0.7562,
+        "selective_acc": 0.9794,
+        "risk": 0.0206
+      },
+      {
+        "threshold": 0.9,
+        "coverage": 0.6909,
+        "selective_acc": 0.9868,
+        "risk": 0.0132
+      },
+      {
+        "threshold": 0.95,
+        "coverage": 0.5594,
+        "selective_acc": 0.9925,
+        "risk": 0.0075
+      },
+      {
+        "threshold": 0.98,
+        "coverage": 0.362,
+        "selective_acc": 0.9946,
+        "risk": 0.0054
+      }
+    ]
+  }
+}
