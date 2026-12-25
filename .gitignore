@@ -6,12 +6,12 @@ __pycache__/
 venv/
 .DS_Store
 
-# Large local model weights & temporary upload archives
+# Large local model weights & temporary upload/release archives
 model_cache/
-*.tar.gz
+topic3_cloud_bundle.tar.gz
+topic3_lora_checkpoints.tar.gz
 *.zip
 
-# Keep checkpoints/*/train_history.json, ignore large adapter binary weights if generated locally
-checkpoints/**/*.safetensors
+# Keep checkpoints/*/{adapter_config.json,adapter_model.safetensors,train_history.json}, ignore legacy binary checkpoints
 checkpoints/**/*.bin
 checkpoints/**/*.pt

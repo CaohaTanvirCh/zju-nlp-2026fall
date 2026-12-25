@@ -24,6 +24,8 @@ topic3_jev/
 │   ├── 04_eval_all_and_bonus.py       # 3,080 全量评测、校准、BoolQ、顺序扰动与 Agent 路由 BONUS
 │   ├── 05_generate_figures.py         # 生成 6 张 300 DPI 实验分析图
 │   └── 06_build_reports.py            # 编译 Word (.docx)、PDF (.pdf) 与纯文字查重版 (.txt)
+├── checkpoints/                       # 7 组华为云实训 LoRA 权重（adapter_config.json + adapter_model.safetensors + train_history.json）
+├── topic3_cloud_results.tar.gz        # 华为云原始结果压缩包（results + train_history + cloud_run.log）
 ├── results/
 │   ├── *.json                         # 华为云实测全部指标、日志与 Case Study
 │   ├── figures/                       # 6 张 300 DPI 实验图表
@@ -59,4 +61,16 @@ bash run_cloud_all.sh
 
 # 3. 本地基于 results/ 重新生成 300 DPI 图表与多格式大作业报告
 python scripts/05_generate_figures.py && python scripts/06_build_reports.py
+```
+
+## 加载 7 组 LoRA 权重说明
+
+`checkpoints/` 下完整保留了 7 组华为云原始 LoRA 产物（`sft`、`listwise_beta0`、`listwise_kl_005`、`listwise_kl_020`、`listwise_random_neg`、`listwise_hard_neg`、`listwise_order_perturb`，每组 `adapter_model.safetensors` 为 `17.53 MiB`、`4,587,520` 参数）。因 `adapter_config.json` 原样保留了云端 ModelScope 缓存路径字段，推荐按如下方式先加载基座 `Qwen/Qwen3-0.6B` 再挂载任意一组 LoRA：
+
+```python
+from transformers import AutoModelForCausalLM
+from peft import PeftModel
+
+base_model = AutoModelForCausalLM.from_pretrained("Qwen/Qwen3-0.6B", torch_dtype="auto")
+model = PeftModel.from_pretrained(base_model, "checkpoints/listwise_random_neg")
 ```
