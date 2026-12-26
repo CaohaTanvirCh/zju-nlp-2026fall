@@ -26,7 +26,7 @@ from device_utils import (
     sync_device,
 )
 from engine import (
-    CachedTrieEngine,
+    ParallelTrieEngine,
     TextGenerativeEngine,
     evaluate_boolq_jev,
     evaluate_general_ppl,
@@ -36,6 +36,8 @@ from metrics import (
     accuracy_score,
     expected_calibration_error,
     macro_f1_score,
+    mcnemar_exact_test,
+    paired_bootstrap_test,
     per_class_f1,
     risk_coverage_curve,
     summarize_classification,
@@ -92,13 +94,16 @@ def main() -> None:
 
     post_rows = []
     saved_probs = {}
+    saved_val_probs = {}
     sft_gen_row = None
+    sft_gen_preds = None
 
+    print(f"Running Step 4 with ParallelTrieEngine (eval_batch_size={cfg.eval_batch_size}) on {device} ({dtype})")
     for ckpt_name, display_name in variant_specs:
         ckpt_dir = CHECKPOINTS_DIR / ckpt_name
         print(f"\nEvaluating {display_name} from {ckpt_dir}...")
         model = _load_peft_model(cfg.model_name, ckpt_dir, dtype, device)
-        engine = CachedTrieEngine(model, tokenizer, labels, trie, device, cfg.max_query_tokens)
+        engine = ParallelTrieEngine(model, tokenizer, labels, trie, device, cfg.max_query_tokens)
         engine._get_prefix_state()
 
         val_p, val_lp = engine.predict_probs(val_s, batch_size=cfg.eval_batch_size)
@@ -114,7 +119,7 @@ def main() -> None:
         ece_cal, bins_cal = expected_calibration_error(test_p_cal, y_test, n_bins=cfg.n_bins)
 
         gen_ppl = evaluate_general_ppl(model, tokenizer, device)
-        bq_p, _ = evaluate_boolq_jev(model, tokenizer, boolq_s, device, batch_size=16)
+        bq_p, _ = evaluate_boolq_jev(model, tokenizer, boolq_s, device, batch_size=cfg.eval_batch_size)
         bq_acc = accuracy_score(y_boolq, np.argmax(bq_p, axis=1).tolist())
 
         row = summarize_classification(
@@ -124,6 +129,7 @@ def main() -> None:
             {
                 "ckpt": ckpt_name,
                 "latency_batch32_ms": round(lat_ms, 2),
+                "eval_batch_size": cfg.eval_batch_size,
                 "temp_opt": round(t_opt, 3),
                 "ece_after_temp": round(ece_cal, 4),
                 "ece_bins_after_temp": bins_cal,
@@ -133,10 +139,11 @@ def main() -> None:
         )
         post_rows.append(row)
         saved_probs[ckpt_name] = (test_p, test_p_cal)
+        saved_val_probs[ckpt_name] = val_p
         print(
             f"  -> Acc={row['accuracy']:.2%}, MacF1={row['macro_f1']:.4f}, "
             f"ConfF1={row['confusable_f1']:.4f}, ECE={row['ece']:.4f}->{ece_cal:.4f} (T*={t_opt:.2f}), "
-            f"PPL={gen_ppl:.3f}, BoolQ={bq_acc:.2%}"
+            f"Lat={lat_ms:.2f} ms, PPL={gen_ppl:.3f}, BoolQ={bq_acc:.2%}"
         )
 
         if ckpt_name == "sft":
@@ -168,12 +175,75 @@ def main() -> None:
     (RESULTS_DIR / "post_train_metrics.json").write_text(
         json.dumps(
             {
+                "eval_engine": "ParallelTrieEngine",
+                "eval_batch_size": cfg.eval_batch_size,
                 "sft_generative_ar": sft_gen_row,
                 "post_train_rows": post_rows,
             },
             ensure_ascii=False,
             indent=2,
         ),
+        encoding="utf-8",
+    )
+
+    # Persist per-sample predictions & probabilities (float32 for compact storage)
+    npz_payload = {
+        "y_val": np.asarray(y_val, dtype=np.int64),
+        "y_test": np.asarray(y_test, dtype=np.int64),
+        "sft_gen_preds": np.asarray(sft_gen_preds, dtype=np.int64) if sft_gen_preds is not None else np.array([], dtype=np.int64),
+    }
+    for ckpt_name, _ in variant_specs:
+        npz_payload[f"{ckpt_name}_test_probs"] = saved_probs[ckpt_name][0].astype(np.float32)
+        npz_payload[f"{ckpt_name}_test_probs_cal"] = saved_probs[ckpt_name][1].astype(np.float32)
+        npz_payload[f"{ckpt_name}_val_probs"] = saved_val_probs[ckpt_name].astype(np.float32)
+    np.savez_compressed(RESULTS_DIR / "post_train_predictions.npz", **npz_payload)
+
+    # Paired statistical significance tests (McNemar exact + paired bootstrap 95% CIs)
+    print("\nRunning paired statistical significance tests (McNemar + Bootstrap n=2000)...")
+    preds_map = {
+        f"{ckpt_name}": np.argmax(saved_probs[ckpt_name][0], axis=1)
+        for ckpt_name, _ in variant_specs
+    }
+    preds_map["sft_trie"] = preds_map["sft"]
+    if sft_gen_preds is not None:
+        preds_map["sft_gen"] = np.asarray(sft_gen_preds, dtype=np.int64)
+
+    sig_pairs = [
+        ("sft_trie", "sft_gen"),
+        ("listwise_beta0", "sft_trie"),
+        ("listwise_kl_005", "sft_trie"),
+        ("listwise_kl_005", "listwise_beta0"),
+        ("listwise_random_neg", "sft_trie"),
+        ("listwise_random_neg", "listwise_kl_005"),
+        ("listwise_random_neg", "listwise_hard_neg"),
+        ("listwise_hard_neg", "sft_trie"),
+        ("listwise_order_perturb", "listwise_kl_005"),
+    ]
+    sig_results = []
+    for a_key, b_key in sig_pairs:
+        if a_key not in preds_map or b_key not in preds_map:
+            continue
+        mc = mcnemar_exact_test(y_test, preds_map[a_key], preds_map[b_key])
+        bs = paired_bootstrap_test(
+            y_test, preds_map[a_key], preds_map[b_key], num_classes=cfg.num_classes, n_bootstrap=2000, seed=cfg.seed
+        )
+        sig_results.append(
+            {
+                "comparison": f"{a_key} vs {b_key}",
+                "model_a": a_key,
+                "model_b": b_key,
+                "mcnemar": mc,
+                "bootstrap": bs,
+            }
+        )
+        print(
+            f"  {a_key:>22} vs {b_key:<18} | ΔAcc={mc['delta_acc']:+.4f} "
+            f"95%CI=[{bs['acc_ci_low']:+.4f}, {bs['acc_ci_high']:+.4f}] | "
+            f"ΔF1={bs['delta_macro_f1']:+.4f} | p={mc['p_value']:.4g} "
+            f"({'SIG' if mc['significant_005'] else 'n.s.'})"
+        )
+    (RESULTS_DIR / "significance_tests.json").write_text(
+        json.dumps({"n_test": len(y_test), "comparisons": sig_results}, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
 
@@ -199,7 +269,7 @@ def main() -> None:
             m.eval()
         else:
             m = _load_peft_model(cfg.model_name, CHECKPOINTS_DIR / ckpt_name, dtype, device)
-        eng = CachedTrieEngine(m, tokenizer, labels, trie, device, cfg.max_query_tokens)
+        eng = ParallelTrieEngine(m, tokenizer, labels, trie, device, cfg.max_query_tokens)
         accs = []
         preds_per_perm = []
         for perm in perms:

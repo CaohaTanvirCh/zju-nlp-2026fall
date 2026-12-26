@@ -14,8 +14,8 @@ from transformers import AutoTokenizer
 
 from config import ExperimentConfig, RESULTS_DIR
 from data import load_banking77_splits, load_boolq_val
-from device_utils import get_device_and_dtype, load_causal_lm, sync_device
-from engine import CachedTrieEngine, UncachedTrieEngine
+from device_utils import empty_device_cache, get_device_and_dtype, load_causal_lm, sync_device
+from engine import CachedTrieEngine, ParallelTrieEngine, UncachedTrieEngine
 from kv_cache_utils import (
     compute_prefix_kv,
     forward_left_padded_with_prefix_kv,
@@ -56,13 +56,16 @@ def main() -> None:
     model = load_causal_lm(cfg.model_name, dtype_to_use, device)
     model.eval()
 
-    # 1. Verify CachedTrieEngine (batched bs=4) vs UncachedTrieEngine (unpadded bs=1 ground truth)
-    probe_samples = val_s[:12]
+    # 1. Verify 3-way equivalence: Uncached (bs=1) vs Cached (bs=4) vs Parallel (bs=4) in native dtype
+    probe_samples = val_s[:16]
     uncached = UncachedTrieEngine(model, tokenizer, labels, trie, device)
     cached = CachedTrieEngine(model, tokenizer, labels, trie, device, cfg.max_query_tokens)
+    parallel = ParallelTrieEngine(model, tokenizer, labels, trie, device, cfg.max_query_tokens)
 
     _ = uncached.predict_probs(probe_samples[:1], batch_size=1)
     cached._get_prefix_state()
+    parallel._get_prefix_state()
+    _ = parallel.predict_probs(probe_samples[:4], batch_size=4)
     sync_device(device)
 
     t0 = time.perf_counter()
@@ -75,20 +78,92 @@ def main() -> None:
     sync_device(device)
     cached_ms = (time.perf_counter() - t1) * 1000.0 / len(probe_samples)
 
+    t2 = time.perf_counter()
+    p_parallel, _ = parallel.predict_probs(probe_samples, batch_size=4)
+    sync_device(device)
+    parallel_ms = (time.perf_counter() - t2) * 1000.0 / len(probe_samples)
+
+    # Probe bs=1 and bs=eval_batch_size for Cached vs Parallel
+    t_c1 = time.perf_counter()
+    _ = cached.predict_probs(probe_samples, batch_size=1)
+    sync_device(device)
+    cached_bs1_ms = (time.perf_counter() - t_c1) * 1000.0 / len(probe_samples)
+
+    t_p1 = time.perf_counter()
+    _ = parallel.predict_probs(probe_samples, batch_size=1)
+    sync_device(device)
+    parallel_bs1_ms = (time.perf_counter() - t_p1) * 1000.0 / len(probe_samples)
+
+    eval_bs = cfg.eval_batch_size
+    eval_probe = val_s[: max(eval_bs, 16)]
+    t_ce = time.perf_counter()
+    _ = cached.predict_probs(eval_probe, batch_size=eval_bs)
+    sync_device(device)
+    cached_eval_ms = (time.perf_counter() - t_ce) * 1000.0 / len(eval_probe)
+
+    t_pe = time.perf_counter()
+    _ = parallel.predict_probs(eval_probe, batch_size=eval_bs)
+    sync_device(device)
+    parallel_eval_ms = (time.perf_counter() - t_pe) * 1000.0 / len(eval_probe)
+
     max_abs_diff = float(np.max(np.abs(p_uncached - p_cached)))
     prob_sum_err = float(np.max(np.abs(np.sum(p_cached, axis=1) - 1.0)))
     top1_agree = float(np.mean(np.argmax(p_uncached, axis=1) == np.argmax(p_cached, axis=1)))
+
+    par_max_abs_diff = float(np.max(np.abs(p_uncached - p_parallel)))
+    par_vs_cac_diff = float(np.max(np.abs(p_cached - p_parallel)))
+    par_sum_err = float(np.max(np.abs(np.sum(p_parallel, axis=1) - 1.0)))
+    par_top1_agree = float(np.mean(np.argmax(p_uncached, axis=1) == np.argmax(p_parallel, axis=1)))
+
     print(
-        f"Equivalence check (dtype={dtype_to_use}): "
+        f"Cached vs Uncached (dtype={dtype_to_use}): "
         f"max_abs_diff={max_abs_diff:.6f}, sum_err={prob_sum_err:.2e}, top1_agree={top1_agree:.1%}"
+    )
+    print(
+        f"Parallel vs Uncached (dtype={dtype_to_use}): "
+        f"max_abs_diff={par_max_abs_diff:.6f}, vs_cached={par_vs_cac_diff:.6f}, "
+        f"sum_err={par_sum_err:.2e}, top1_agree={par_top1_agree:.1%}"
     )
     assert top1_agree >= 0.99 and max_abs_diff < 0.015, (
         f"Cached vs Uncached mismatch: diff={max_abs_diff}, agree={top1_agree}"
     )
-    print(
-        f"Probe Latency: Uncached(bs=1)={uncached_ms:.2f} ms/sample | "
-        f"Cached(bs=4)={cached_ms:.2f} ms/sample (speedup={uncached_ms/max(cached_ms, 1e-6):.2f}x)"
+    assert par_top1_agree >= 0.99 and par_max_abs_diff < 0.015, (
+        f"Parallel vs Uncached mismatch: diff={par_max_abs_diff}, agree={par_top1_agree}"
     )
+    print(
+        f"Probe Latency: Uncached(bs=1)={uncached_ms:.2f} | "
+        f"Cached(bs=1)={cached_bs1_ms:.2f} | Parallel(bs=1)={parallel_bs1_ms:.2f} | "
+        f"Cached(bs={eval_bs})={cached_eval_ms:.2f} | Parallel(bs={eval_bs})={parallel_eval_ms:.2f} ms/sample "
+        f"(Parallel vs Cached speedup={cached_eval_ms / max(parallel_eval_ms, 1e-6):.2f}x)"
+    )
+
+    # 1b. Explicit fp32 equivalence verification for ParallelTrieEngine vs UncachedTrieEngine
+    del model, uncached, cached, parallel
+    empty_device_cache(device)
+    model_fp32 = load_causal_lm(cfg.model_name, torch.float32, device)
+    model_fp32.eval()
+    fp32_probe = val_s[:8]
+    unc_fp32 = UncachedTrieEngine(model_fp32, tokenizer, labels, trie, device)
+    par_fp32 = ParallelTrieEngine(model_fp32, tokenizer, labels, trie, device, cfg.max_query_tokens)
+    p_unc_32, _ = unc_fp32.predict_probs(fp32_probe, batch_size=1)
+    p_par_32, _ = par_fp32.predict_probs(fp32_probe, batch_size=4)
+    fp32_diff = float(np.max(np.abs(p_unc_32 - p_par_32)))
+    fp32_agree = float(np.mean(np.argmax(p_unc_32, axis=1) == np.argmax(p_par_32, axis=1)))
+    fp32_sum_err = float(np.max(np.abs(np.sum(p_par_32, axis=1) - 1.0)))
+    print(
+        f"FP32 Equivalence (Parallel bs=4 vs Uncached bs=1, n=8): "
+        f"max_abs_diff={fp32_diff:.2e}, sum_err={fp32_sum_err:.2e}, top1_agree={fp32_agree:.1%}"
+    )
+    assert fp32_agree == 1.0 and fp32_diff < 1e-4, (
+        f"FP32 Parallel vs Uncached mismatch: diff={fp32_diff}, agree={fp32_agree}"
+    )
+    del model_fp32, unc_fp32, par_fp32
+    empty_device_cache(device)
+
+    model = load_causal_lm(cfg.model_name, dtype_to_use, device)
+    model.eval()
+    cached = CachedTrieEngine(model, tokenizer, labels, trie, device, cfg.max_query_tokens)
+    cached._get_prefix_state()
 
     # 2. Benchmark LoRA training step time
     lora_model = create_lora_qwen3(model, cfg).to(device)
@@ -149,6 +224,7 @@ def main() -> None:
         "total_params": sum(p.numel() for p in model.parameters()),
         "lora_trainable_params": sum(p.numel() for p in trainable),
         "lora_layers": cfg.lora_layers,
+        "eval_batch_size": cfg.eval_batch_size,
         "sample_tokenizations": sample_toks,
         "trie": {
             "num_candidates": trie.num_candidates,
@@ -169,6 +245,21 @@ def main() -> None:
             "top1_agreement": round(top1_agree, 4),
             "probe_uncached_ms": round(uncached_ms, 2),
             "probe_cached_ms": round(cached_ms, 2),
+            "probe_cached_bs1_ms": round(cached_bs1_ms, 2),
+            "probe_cached_eval_bs_ms": round(cached_eval_ms, 2),
+            "parallel_max_abs_diff": round(par_max_abs_diff, 6),
+            "parallel_vs_cached_max_abs_diff": round(par_vs_cac_diff, 6),
+            "parallel_prob_sum_max_err": float(f"{par_sum_err:.2e}"),
+            "parallel_top1_agreement": round(par_top1_agree, 4),
+            "probe_parallel_bs1_ms": round(parallel_bs1_ms, 2),
+            "probe_parallel_bs4_ms": round(parallel_ms, 2),
+            "probe_parallel_eval_bs_ms": round(parallel_eval_ms, 2),
+            "parallel_vs_cached_speedup_eval_bs": round(
+                cached_eval_ms / max(parallel_eval_ms, 1e-6), 2
+            ),
+            "fp32_parallel_vs_uncached_max_abs_diff": float(f"{fp32_diff:.2e}"),
+            "fp32_parallel_prob_sum_max_err": float(f"{fp32_sum_err:.2e}"),
+            "fp32_parallel_top1_agreement": round(fp32_agree, 4),
         },
         "train_step_benchmark": {
             "batch_size": cfg.batch_size,

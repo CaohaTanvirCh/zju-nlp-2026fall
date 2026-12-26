@@ -1,0 +1,9 @@
+{
+  "b_kl_anchor3_4556": {
+    "val_acc": 0.837
+  },
+  "b_full_sft": {
+    "val_acc": 0.875,
+    "test_acc": 0.8838
+  }
+}

@@ -1,0 +1,3 @@
+Stage B eval: device=cuda:0 dtype=torch.float16 eval_batch=16
+TEST_ACC b_full_sft = 0.8838
+EVAL_SUMMARY {"b_kl_anchor3_4556": {"val_acc": 0.837}, "b_full_sft": {"val_acc": 0.875, "test_acc": 0.8838}}

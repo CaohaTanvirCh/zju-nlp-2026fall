@@ -42,6 +42,7 @@ class ExperimentConfig:
     num_classes: int = 77
     val_size: int = 1000
     train_subset_size: int = 1540  # Stratified fallback for MPS; overridden on Cloud GPU/NPU
+    default_train_limit: int = 4620  # Explicit training subset limit (0 = full 9,003)
     boolq_eval_limit: int = 500
     order_eval_limit: int = 500
 
@@ -75,7 +76,15 @@ class ExperimentConfig:
     top_confusable_k: int = 20
 
     def configure_for_device(self, device_type: str) -> None:
-        """Use all 28 LoRA layers on dedicated CUDA/Ascend NPU accelerators."""
+        """Use all 28 LoRA layers on dedicated CUDA/Ascend NPU accelerators and adapt eval batch size."""
         if device_type in ("cuda", "npu"):
             self.lora_layers = list(range(28))
             self.learning_rate = 2.0e-4
+        if device_type == "cuda":
+            import torch
+
+            total_mem = torch.cuda.get_device_properties(0).total_memory
+            self.eval_batch_size = 16 if total_mem <= 10 * 1024**3 else 32
+        env_eval_bs = os.environ.get("JEV_EVAL_BATCH_SIZE", "").strip()
+        if env_eval_bs:
+            self.eval_batch_size = max(1, int(env_eval_bs))

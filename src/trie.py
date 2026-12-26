@@ -35,6 +35,7 @@ class CandidateTrie:
         self.max_len = max(len(s) for s in self.candidate_token_seqs)
         self.root = TrieNode(node_id=0, prefix_tokens=(), depth=0)
         self._nodes: List[TrieNode] = [self.root]
+        self._vec_cache: Dict[torch.device, Dict[str, object]] = {}
         self._build()
 
     def _build(self) -> None:
@@ -108,6 +109,96 @@ class CandidateTrie:
 
         _dfs(self.root, torch.tensor(0.0, dtype=torch.float32, device=device))
         return log_probs
+
+    def _get_depth1_vec_tables(self, device: torch.device) -> Dict[str, object]:
+        """Precompute and cache per-device index tensors for vectorized depth-0/depth-1 scoring."""
+        if device in self._vec_cache:
+            return self._vec_cache[device]
+
+        def _follow_unary_to_leaf(node: TrieNode) -> int:
+            cur = node
+            while cur.class_idx is None:
+                vtoks = cur.valid_next_tokens
+                if len(vtoks) != 1:
+                    raise ValueError(
+                        f"batch_log_probs_depth1 supports at most depth-1 non-trivial branching; "
+                        f"found non-unary node at depth {cur.depth}: {cur.prefix_tokens}"
+                    )
+                cur = cur.children[vtoks[0]]
+            return cur.class_idx
+
+        root_toks = self.root.valid_next_tokens
+        root_toks_t = torch.tensor(root_toks, dtype=torch.long, device=device)
+
+        d1_nodes = self.nodes_by_depth().get(1, [])
+        d1_node_set = {n.node_id for n in d1_nodes}
+        direct_root_pos: List[int] = []
+        direct_class_ids: List[int] = []
+        d1_specs: List[Tuple[int, torch.Tensor, torch.Tensor]] = []
+
+        for r_pos, tok in enumerate(root_toks):
+            child = self.root.children[tok]
+            if child.node_id in d1_node_set:
+                c_toks = child.valid_next_tokens
+                c_toks_t = torch.tensor(c_toks, dtype=torch.long, device=device)
+                c_leaf_ids = [_follow_unary_to_leaf(child.children[ct]) for ct in c_toks]
+                c_leaf_ids_t = torch.tensor(c_leaf_ids, dtype=torch.long, device=device)
+                d1_pos = next(idx for idx, n in enumerate(d1_nodes) if n.node_id == child.node_id)
+                d1_specs.append((r_pos, d1_pos, c_toks_t, c_leaf_ids_t))
+            else:
+                direct_root_pos.append(r_pos)
+                direct_class_ids.append(_follow_unary_to_leaf(child))
+
+        table: Dict[str, object] = {
+            "root_toks_t": root_toks_t,
+            "direct_root_pos_t": (
+                torch.tensor(direct_root_pos, dtype=torch.long, device=device)
+                if direct_root_pos
+                else None
+            ),
+            "direct_class_ids_t": (
+                torch.tensor(direct_class_ids, dtype=torch.long, device=device)
+                if direct_class_ids
+                else None
+            ),
+            "d1_specs": d1_specs,
+        }
+        self._vec_cache[device] = table
+        return table
+
+    def batch_log_probs_depth1(
+        self,
+        root_logits: torch.Tensor,
+        d1_logits: Optional[torch.Tensor] = None,
+    ) -> torch.Tensor:
+        """Compute exact [B, K] float32 log P(y=k | x) without per-sample Python loops.
+
+        Args:
+            root_logits: [B, V] logits at the root branching position.
+            d1_logits: Optional [B, D, V] logits ordered to match `self.nodes_by_depth()[1]`.
+        """
+        device = root_logits.device
+        b = root_logits.shape[0]
+        table = self._get_depth1_vec_tables(device)
+        root_toks_t: torch.Tensor = table["root_toks_t"]  # type: ignore[assignment]
+        root_lp = F.log_softmax(root_logits.float().index_select(1, root_toks_t), dim=1)
+        out = torch.empty((b, self.num_candidates), dtype=torch.float32, device=device)
+
+        direct_pos_t = table["direct_root_pos_t"]
+        direct_cls_t = table["direct_class_ids_t"]
+        if direct_pos_t is not None and direct_cls_t is not None:
+            out.index_copy_(1, direct_cls_t, root_lp.index_select(1, direct_pos_t))
+
+        d1_specs = table["d1_specs"]
+        if d1_specs:
+            if d1_logits is None:
+                raise ValueError("d1_logits must be provided for tries with non-trivial depth-1 nodes")
+            for r_pos, d1_pos, c_toks_t, c_leaf_ids_t in d1_specs:
+                node_l = d1_logits[:, d1_pos, :].float().index_select(1, c_toks_t)
+                branch_lp = F.log_softmax(node_l, dim=1)
+                out.index_copy_(1, c_leaf_ids_t, root_lp[:, r_pos : r_pos + 1] + branch_lp)
+
+        return out
 
     def path_loss(self, target_class_idx: int, step_logits: torch.Tensor) -> torch.Tensor:
         """Exact Tree-Factorized Listwise Loss for 1 sample given teacher-forced step_logits [L, V]."""

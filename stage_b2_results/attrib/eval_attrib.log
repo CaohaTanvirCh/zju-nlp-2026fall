@@ -1,0 +1,13 @@
+
+=== Evaluating attribution cell b2c_attn3 ===
+b2c_attn3 {'val_acc': 0.907, 'accuracy': 0.9045, 'macro_f1': 0.9044, 'confusable_f1': 0.9143, 'ece': 0.0477, 'ece_after_temp': 0.0174, 'nll': 0.442, 'general_ppl': 59.9019, 'boolq_acc': 0.652, 'boolq_pred_1_rate': 0.674, 'latency_ms': 8.65}
+
+=== Evaluating attribution cell b2c_mlp2 ===
+b2c_mlp2 {'val_acc': 0.902, 'accuracy': 0.9062, 'macro_f1': 0.9063, 'confusable_f1': 0.9232, 'ece': 0.0349, 'ece_after_temp': 0.0128, 'nll': 0.3873, 'general_ppl': 68.6877, 'boolq_acc': 0.526, 'boolq_pred_1_rate': 0.244, 'latency_ms': 9.53}
+mlp_effect_at_2ep: mlp2 90.62% vs attn2 88.28% | d=+2.34pp p=1.871e-07 CI=[+1.49,+3.22]
+mlp_effect_at_3ep: mlp3 91.36% vs attn3 90.45% | d=+0.91pp p=0.0358 CI=[+0.13,+1.75]
+epoch_effect_attn: attn3 90.45% vs attn2 88.28% | d=+2.18pp p=1.079e-06 CI=[+1.33,+3.05]
+epoch_effect_mlp: mlp3 91.36% vs mlp2 90.62% | d=+0.75pp p=0.06165 CI=[+0.03,+1.56]
+mlp2_vs_attn3: mlp2 90.62% vs attn3 90.45% | d=+0.16pp p=0.7584 CI=[-0.62,+0.97]
+champion_vs_attn3: mlp3 91.36% vs attn3 90.45% | d=+0.91pp p=0.0358 CI=[+0.13,+1.75]
+saved /home/chilia/nlp/code/test/stage_b2_attrib_work/stage_b2_results/attrib/attribution_summary.json and /home/chilia/nlp/code/test/stage_b2_attrib_work/STAGE_B2_ATTRIBUTION_REPORT.md

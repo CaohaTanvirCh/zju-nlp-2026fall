@@ -1,76 +1,67 @@
 # 选题三：基于大语言模型的结构化决策与后训练优化（Qwen3-0.6B + BANKING77）
 
-本目录基于 **`Qwen/Qwen3-0.6B`** 与官方 **`BANKING77`**（77 类意图，3,080 条测试集）及 **`BoolQ`**（500 条迁移集），在华为云 ModelArts（`1 * ascend-snt9b1` NPU / PyTorch 2.6.0 / CANN 8.2.rc1）上完整实现了选题三的全部必做任务、三项进阶探索及 Agent 工具路由 BONUS，并已生成完整的课程大作业报告（`.md` / `.docx` / `.pdf` / 纯文字 `.txt`）。
+本仓库基于 **`Qwen/Qwen3-0.6B`** 和 BANKING77（77 类、官方 3,080 测试集）实现结构化概率决策与 LoRA 后训练。原始版本最高 **83.77%**；经 Stage A/B1/B2 后，最佳单模型达到 **91.36%**。
 
-## 目录结构
+> **最新实验汇总以 [`IMPROVEMENTS.md`](IMPROVEMENTS.md) 为准。** `report/` 下的 Word/PDF 是旧的原始版本报告（对应 83.77%），尚未重写到最新结果；不要把它当成最终版直接提交。新的总报告、PPT 与录屏仍需完成。
+
+## 最新结果（BANKING77 Test，n=3,080）
+
+| 版本 | Test Acc | Macro-F1 | PPL | BoolQ |
+| :--- | ---: | ---: | ---: | ---: |
+| 原始最佳 `Tree + RandomNeg + KL` | 83.77% | 0.8373 | 56.16 | 58.4% |
+| Stage B1 `b_full_sft`（9,003 条，2ep） | 88.38% | 0.8837 | 59.43 | 38.4% |
+| **Stage B2 主模型 `b2_full_allbranch_hardneg_kl_mlp`** | **91.36%** | **0.9137** | 79.75 | 66.6% |
+
+- 相对原始最佳：**+7.59pp**（McNemar `p=9.82e-40`，错误数下降约 46.8%）；相对原版 SFT 82.86%：+8.50pp。
+- 主模型 = 全量 9,003 训练 + 3 epochs + attention+MLP LoRA + 全分支 HardNeg + Query-Context KL β=0.10；单模型为主，双模型集成 91.62% 仅探索性（相对主模型 +0.26pp，`p=0.291`）。
+- 2×2 归因：MLP 容量与 epochs 都有独立正作用，但显著次可加（交互 −1.42pp，95% CI [−2.56,−0.29]）。91.36% 不属于某一个单因素。
+- 代价：主模型 PPL 79.75 明显退化（原版 SFT 55.34）；BoolQ 66.6%。不要把 91.36% 写成整体能力提升。
+- 其余消融、显著性、Prompt 对齐、顺序扰动和 Agent 路由见 `IMPROVEMENTS.md` 与 `stage_b2_results/`。
+
+## 目录
 
 ```text
-topic3_jev/
+.
 ├── README.md
-├── run_cloud_all.sh                   # 云端一键环境修复、模型拉取与 01~04 全流程执行脚本
-├── src/
-│   ├── config.py                      # 模型路径、LoRA 与超参数配置
-│   ├── device_utils.py                # CUDA / Ascend NPU / MPS / CPU 自动适配
-│   ├── data.py                        # BANKING77(9003/1000/3080)、BoolQ、PPL 探针与 12 类工具映射
-│   ├── trie.py                        # Qwen3 分词器下的 CandidateTrie 前缀树与树分解损失
-│   ├── kv_cache_utils.py              # Shared-Prefix KV-Cache 与跨版本 DynamicCache.crop() 适配
-│   ├── engine.py                      # Generative AR、Uncached/Cached Trie 与 AnyJev 消偏推理引擎
-│   ├── trainer.py                     # LoRA 后训练（SFT、Tree-Listwise、KL、HardNeg/RandNeg、OrderPerturb）
-│   └── metrics.py                     # Accuracy、Macro-F1、Confusable-F1、ECE、TempScaling、Risk-Coverage
-├── scripts/
-│   ├── 01_setup_and_verify.py         # 环境探针、Trie 归一性与 Cached/Uncached 等价性验证
-│   ├── 02_eval_baselines.py           # Zero-Shot 生成式 vs Trie vs AnyJev 与延迟基准评测
-│   ├── 03_train_models.py             # 7 组 LoRA 后训练变体训练脚本
-│   ├── 04_eval_all_and_bonus.py       # 3,080 全量评测、校准、BoolQ、顺序扰动与 Agent 路由 BONUS
-│   ├── 05_generate_figures.py         # 生成 6 张 300 DPI 实验分析图
-│   └── 06_build_reports.py            # 编译 Word (.docx)、PDF (.pdf) 与纯文字查重版 (.txt)
-├── checkpoints/                       # 7 组华为云实训 LoRA 权重（adapter_config.json + adapter_model.safetensors + train_history.json）
-├── topic3_cloud_results.tar.gz        # 华为云原始结果压缩包（results + train_history + cloud_run.log）
-├── results/
-│   ├── *.json                         # 华为云实测全部指标、日志与 Case Study
-│   ├── figures/                       # 6 张 300 DPI 实验图表
-│   └── screenshots/                   # 华为云 JupyterLab 运行完成截图与控制台停机截图
-└── report/
-    ├── 大作业报告_选题三.md
-    ├── 大作业报告_选题三.docx
-    ├── 大作业报告_选题三.pdf
-    └── 大作业报告_选题三_纯文字查重版.txt
+├── IMPROVEMENTS.md                    # Stage A/B1/B2 + 2x2 归因的合并总报告
+├── src/                               # 最新实现（含 ParallelTrieEngine/全分支训练/统计检验）
+├── scripts/                           # 原 01~06 + Stage B/B2/归因脚本
+├── checkpoints/                       # 原 7 个云端 LoRA + 新 Stage B1/B2/归因 LoRA
+├── results/                           # 原始云端结果/图/截图 + stage_a_reference 本地参考
+├── stage_b_results/                   # Stage B1 结果与预测
+├── stage_b2_results/                  # Stage B2 全量结果与 stage_b2_results/attrib 2x2 结果
+├── data_cache/                        # BANKING77 切分、BoolQ-500 缓存
+├── report/                            # 原始版本报告（旧，需更新）
+├── requirements.txt
+└── run_cloud_all.sh
 ```
 
-## 核心实验结果速览（BANKING77 全量 3,080 测试集）
+- `checkpoints/` 中新加的目录：`b_full_sft`、`b_kl_anchor3_4556`、`b2_allbranch_hardneg_4556`、`b2_full_tree_kl`、`b2_full_allbranch_hardneg_kl`、`b2_full_allbranch_hardneg_kl_mlp`、`b2_order_curriculum_kl`、`b2c_attn3`、`b2c_mlp2`。
+- 本地评测需要把 `JEV_MODEL_PATH` 指到 Hugging Face 格式的 Qwen3-0.6B 目录；模型权重本身不在仓库内。
 
-- **Zero-Shot 结构化优势**：`Base-Generative (AR)` 14.09% → `Base-Trie` 18.80% → `Base-AnyJev (Prior α=0.8)` **19.81%**；验证集温度缩放（$T^*=3.16$）将 Base-Trie ECE 从 `0.3877` 降至 **`0.0493`**。
-- **SFT vs Tree-Listwise 推理增益**：同组 `SFT-LoRA` 权重在 Generative AR 下为 `74.16%`，改用 `CandidateTrie` 评测跃升至 **`82.86%`**（+8.70%）。
-- **后训练优化**：`Tree-Listwise + KL (β=0.05)` 达 **`83.15%`**（通用语料 PPL `57.51` 最接近基座 `59.10`）；`Tree + RandomNeg + KL` 达全场最高 **`83.77%`**（Macro-F1 **`0.8373`**，ECE **`0.0154`**）；`Tree + HardNeg + KL` 在跨任务 `BoolQ` 零样本迁移上达最高 **`67.00%`**（+10.2%）。
-- **鲁棒性与 Agent 路由 BONUS**：`OrderPerturb` 将 4 组候选重排的预测翻转率从 `47.53%` 降至 **`35.87%`**；在 12 类客服 API 工具路由中，置信度门控 $\tau=0.90$ 时覆盖 **`69.09%`** 请求且准确率达 **`98.68%`**。
-
-## 实验图表预览
-
-![BANKING77 全量主实验对比](results/figures/fig2_main_comparison_banking77.png)
-
-![候选顺序扰动鲁棒性与 Agent 工具路由](results/figures/fig6_order_robustness_and_agent_routing.png)
-
-## 环境安装与复现命令
+## 快速复核
 
 ```bash
-# 1. 安装核心依赖
-pip install -r requirements.txt
+export JEV_MODEL_PATH=/path/to/Qwen3-0.6B
+export TRANSFORMERS_OFFLINE=1 HF_HUB_OFFLINE=1
+export TOKENIZERS_PARALLELISM=false
 
-# 2. 云端一键环境准备、模型拉取与 01~04 全流程训练评测（CUDA / Ascend NPU）
-bash run_cloud_all.sh
+# Stage B2 2x2 归因：重新评测新增两格并生成归因汇总
+python scripts/stage_b2_attrib_eval.py
+python scripts/stage_b2_attrib_interaction.py
 
-# 3. 本地基于 results/ 重新生成 300 DPI 图表与多格式大作业报告
-python scripts/05_generate_figures.py && python scripts/06_build_reports.py
+# 重训主模型（9003 条、3 epochs、MLP LoRA、allbranch HardNeg、KL 0.10）
+python scripts/stage_b2_train.py --runs b2_full_allbranch_hardneg_kl_mlp
+
+# 产生全部 B2 评测/显著性/顺序扰动/Agent 路由（较久）
+python scripts/stage_b2_eval_and_analyze.py
 ```
 
-## 加载 7 组 LoRA 权重说明
+训练脚本使用 `micro_batch_size=8 × grad_accum=2` 的显存安全实现（在 RTX 4060 Laptop 8GB 上可运行）；涉及 `results`/`stage_b2_results` 的脚本以仓库根为工作目录。旧的 7 个 LoRA 的加载方式保持不变：先加载基座模型，再用 `PeftModel.from_pretrained(base_model, "checkpoints/<name>")`。
 
-`checkpoints/` 下完整保留了 7 组华为云原始 LoRA 产物（`sft`、`listwise_beta0`、`listwise_kl_005`、`listwise_kl_020`、`listwise_random_neg`、`listwise_hard_neg`、`listwise_order_perturb`，每组 `adapter_model.safetensors` 为 `17.53 MiB`、`4,587,520` 参数）。因 `adapter_config.json` 原样保留了云端 ModelScope 缓存路径字段，推荐按如下方式先加载基座 `Qwen/Qwen3-0.6B` 再挂载任意一组 LoRA：
+## 关键局限
 
-```python
-from transformers import AutoModelForCausalLM
-from peft import PeftModel
-
-base_model = AutoModelForCausalLM.from_pretrained("Qwen/Qwen3-0.6B", torch_dtype="auto")
-model = PeftModel.from_pretrained(base_model, "checkpoints/listwise_random_neg")
-```
+- 主模型 PPL 79.75；本结果以 BANKING77 域内 Acc/F1 为主，不能把通用语言和跨任务能力视为同步提升。
+- 单 seed=42，没有多 seed 方差；测试集已在多阶段多次使用，后续比较属探索性。
+- 2×2 没有单独拆解 allbranch / HardNeg / Query-Context KL 相对于 SFT 的贡献；这些在四个单元中相同。
+- 原始 `report/` 里的 83.77% 内容与 5 人占位信息未更新；正式提交前需重写报告、补真实贡献占比并完成 PPT/录屏。

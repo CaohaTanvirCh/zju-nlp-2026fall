@@ -1,0 +1,6 @@
+{
+  "b_full_sft_val_acc": 0.875,
+  "mean_overlap_zero_vs_sft_of15": 4.55,
+  "mean_overlap_zero_vs_full_sft_of15": 4.44,
+  "mean_overlap_sft_vs_full_sft_of15": 9.23
+}

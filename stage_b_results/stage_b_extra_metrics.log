@@ -1,0 +1,5 @@
+device cuda:0 torch.float16
+general_ppl 59.425471680622834
+boolq_acc 0.384
+parallel_test_ms_per_sample 8.1420777467535
+saved /home/chilia/nlp/code/test/stage_b_work/stage_b_results/stage_b_extra_metrics.json

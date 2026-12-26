@@ -15,3 +15,6 @@ topic3_lora_checkpoints.tar.gz
 # Keep checkpoints/*/{adapter_config.json,adapter_model.safetensors,train_history.json}, ignore legacy binary checkpoints
 checkpoints/**/*.bin
 checkpoints/**/*.pt
+
+# Rebuildable Stage B2 Query-Context KL reference caches (tens of MiB)
+stage_b2_results/**/*.pt

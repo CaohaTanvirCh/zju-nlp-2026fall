@@ -1,0 +1,11 @@
+{
+  "interaction_pp": -1.423668831168832,
+  "interaction_ci95_pp": [
+    -2.564935064935059,
+    -0.2913961038961155
+  ],
+  "main_effect_mlp_avg_pp": 1.6233766233766267,
+  "main_effect_epoch_avg_pp": 1.461038961038963,
+  "all_four_train_ids_identical": true,
+  "n_train_ids": 9003
+}

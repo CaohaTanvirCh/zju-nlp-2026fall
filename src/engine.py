@@ -19,6 +19,7 @@ from data import (
 from kv_cache_utils import (
     compute_prefix_kv,
     crop_cache_last_token,
+    expand_prefix_kv,
     forward_left_padded_with_prefix_kv,
     left_pad_sequences_with_offset,
 )
@@ -401,6 +402,170 @@ class CachedTrieEngine:
         return np.concatenate(all_p, axis=0), np.concatenate(all_lp, axis=0)
 
 
+class ParallelTrieEngine:
+    """Single-pass parallel tree-attention Jev Trie decision engine.
+
+    Appends all non-trivial depth-1 branch tokens after the left-padded query suffix
+    and isolates them with a 4D additive tree mask so all K class probabilities are
+    computed in a single forward pass with no suffix KV-cache mutation or cropping.
+    """
+
+    def __init__(
+        self,
+        model,
+        tokenizer,
+        labels: Sequence[str],
+        trie: CandidateTrie,
+        device: torch.device,
+        max_query_tokens: int = 96,
+    ) -> None:
+        self.model = model
+        self.tokenizer = tokenizer
+        self.labels = list(labels)
+        self.trie = trie
+        self.device = device
+        self.max_query_tokens = max_query_tokens
+        self.tail_trigger_ids = tokenizer.encode(
+            "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\nBest answer: [",
+            add_special_tokens=False,
+        )
+        self._prefix_cache: Dict[Tuple[int, ...], Tuple[torch.Tensor, object, int]] = {}
+        self._fallback_cached: Optional[CachedTrieEngine] = None
+        depth_nodes = trie.nodes_by_depth()
+        self._max_nontrivial_depth = max(depth_nodes.keys()) if depth_nodes else 0
+        self._d1_nodes = depth_nodes.get(1, [])
+        self._d1_toks_t: Optional[torch.Tensor] = (
+            torch.tensor([n.prefix_tokens[0] for n in self._d1_nodes], dtype=torch.long, device=device)
+            if self._d1_nodes
+            else None
+        )
+
+    def _get_prefix_state(self, permutation: Optional[Sequence[int]] = None):
+        key = tuple(permutation) if permutation is not None else tuple(range(len(self.labels)))
+        if key not in self._prefix_cache:
+            self.model.eval()
+            text = build_shared_prefix_text(self.labels, permutation=permutation)
+            ids = self.tokenizer.encode(text, add_special_tokens=False)
+            t = torch.tensor([ids], dtype=torch.long, device=self.device)
+            kv = compute_prefix_kv(self.model, t, with_grad=False)
+            self._prefix_cache[key] = (t, kv, len(ids))
+        return self._prefix_cache[key]
+
+    def invalidate_cache(self) -> None:
+        self._prefix_cache.clear()
+        if self._fallback_cached is not None:
+            self._fallback_cached.invalidate_cache()
+
+    def _encode_suffix(self, query_text: str) -> List[int]:
+        q_ids = self.tokenizer.encode(query_text, add_special_tokens=False)
+        budget = max(8, self.max_query_tokens - len(self.tail_trigger_ids))
+        return q_ids[:budget] + self.tail_trigger_ids
+
+    def predict_probs(
+        self,
+        samples: Sequence[BankingSample],
+        batch_size: int = 16,
+        permutation: Optional[Sequence[int]] = None,
+    ) -> Tuple[np.ndarray, np.ndarray]:
+        """Compute exact K-class probabilities in original label index order (0..K-1)."""
+        if self._max_nontrivial_depth > 1:
+            if self._fallback_cached is None:
+                self._fallback_cached = CachedTrieEngine(
+                    self.model,
+                    self.tokenizer,
+                    self.labels,
+                    self.trie,
+                    self.device,
+                    self.max_query_tokens,
+                )
+            return self._fallback_cached.predict_probs(
+                samples, batch_size=batch_size, permutation=permutation
+            )
+
+        self.model.eval()
+        _, prefix_kv, prefix_len = self._get_prefix_state(permutation)
+        model_dtype = next(self.model.parameters()).dtype
+        min_val = torch.finfo(model_dtype).min
+        zero_t = torch.zeros(1, dtype=model_dtype, device=self.device)
+        min_t = torch.tensor(min_val, dtype=model_dtype, device=self.device)
+        perm_arr = np.asarray(permutation, dtype=np.int64) if permutation is not None else None
+        d = len(self._d1_nodes)
+
+        all_p, all_lp = [], []
+        for start in range(0, len(samples), batch_size):
+            batch = samples[start : start + batch_size]
+            b = len(batch)
+            suf_seqs = [self._encode_suffix(s.text) for s in batch]
+            suf_ids, suf_mask, pos_ids, true_lens = left_pad_sequences_with_offset(
+                suf_seqs, self.tokenizer.pad_token_id, prefix_len, self.device
+            )
+
+            if d == 0:
+                with torch.no_grad():
+                    out, _, _ = forward_left_padded_with_prefix_kv(
+                        self.model,
+                        prefix_kv,
+                        prefix_len,
+                        suf_ids,
+                        suf_mask,
+                        pos_ids,
+                        detach_prefix=True,
+                        use_cache=False,
+                        logits_to_keep=1,
+                    )
+                    log_probs_t = self.trie.batch_log_probs_depth1(out.logits[:, 0, :], None)
+            else:
+                m = suf_ids.shape[1]
+                assert self._d1_toks_t is not None
+                inp = torch.cat([suf_ids, self._d1_toks_t.unsqueeze(0).expand(b, -1)], dim=1)
+                d1_pos = (prefix_len + true_lens).unsqueeze(1).expand(b, d)
+                pos = torch.cat([pos_ids, d1_pos], dim=1)
+
+                total_kv = prefix_len + m + d
+                mask4d = torch.full((b, 1, m + d, total_kv), min_val, dtype=model_dtype, device=self.device)
+                # All query + branch tokens attend to the shared prefix
+                mask4d[:, 0, :, :prefix_len] = 0.0
+                # Causal suffix attention restricted to non-pad suffix tokens
+                suf_bool = suf_mask.bool()
+                causal_m = torch.tril(torch.ones((m, m), dtype=torch.bool, device=self.device))
+                valid_suf = suf_bool.unsqueeze(1) & causal_m.unsqueeze(0)
+                mask4d[:, 0, :m, prefix_len : prefix_len + m] = torch.where(valid_suf, zero_t, min_t)
+                # Depth-1 branch tokens attend to all valid suffix tokens
+                branch_suf = suf_bool.unsqueeze(1).expand(b, d, m)
+                mask4d[:, 0, m:, prefix_len : prefix_len + m] = torch.where(branch_suf, zero_t, min_t)
+                # Depth-1 branch tokens attend only to themselves (diagonal isolation)
+                diag_d = torch.eye(d, dtype=torch.bool, device=self.device).unsqueeze(0).expand(b, -1, -1)
+                mask4d[:, 0, m:, prefix_len + m :] = torch.where(diag_d, zero_t, min_t)
+
+                past = expand_prefix_kv(prefix_kv, b, detach=True)
+                with torch.no_grad():
+                    out = self.model(
+                        input_ids=inp,
+                        attention_mask=mask4d,
+                        position_ids=pos,
+                        past_key_values=past,
+                        use_cache=False,
+                        logits_to_keep=1 + d,
+                    )
+                    log_probs_t = self.trie.batch_log_probs_depth1(
+                        out.logits[:, 0, :], out.logits[:, 1:, :]
+                    )
+
+            lp = log_probs_t.detach().cpu().numpy()
+            p = np.exp(lp.astype(np.float64))
+            p /= np.sum(p, axis=1, keepdims=True)
+            if perm_arr is not None:
+                inv_p = np.empty_like(p)
+                inv_lp = np.empty_like(lp)
+                inv_p[:, perm_arr] = p
+                inv_lp[:, perm_arr] = lp
+                p, lp = inv_p, inv_lp
+            all_p.append(p)
+            all_lp.append(lp)
+
+        return np.concatenate(all_p, axis=0), np.concatenate(all_lp, axis=0)
+
+
 class AnyJevCalibrator:
     """Training-free AnyJev debiasing: Label Prior Division + Cyclic Option Rotation."""
 
@@ -476,7 +641,7 @@ def evaluate_boolq_jev(
     for start in range(0, len(samples), batch_size):
         batch = samples[start : start + batch_size]
         seqs = [tokenizer.encode(build_boolq_prompt_text(s), add_special_tokens=False) for s in batch]
-        inp, mask, pos_ids, true_lens = left_pad_sequences_with_offset(
+        inp, mask, pos_ids, _ = left_pad_sequences_with_offset(
             seqs, tokenizer.pad_token_id, 0, device
         )
         with torch.no_grad():
@@ -484,12 +649,13 @@ def evaluate_boolq_jev(
                 input_ids=inp,
                 attention_mask=mask,
                 position_ids=pos_ids,
-                use_cache=True,
+                use_cache=False,
                 logits_to_keep=1,
             )
-        p, lp = _traverse_depth1_with_crop(
-            model, trie, out.logits[:, 0, :], out.past_key_values, mask, true_lens, device
-        )
+            lp_t = trie.batch_log_probs_depth1(out.logits[:, 0, :], None)
+        lp = lp_t.detach().cpu().numpy()
+        p = np.exp(lp.astype(np.float64))
+        p /= np.sum(p, axis=1, keepdims=True)
         all_p.append(p)
         all_lp.append(lp)
     return np.concatenate(all_p, axis=0), np.concatenate(all_lp, axis=0)

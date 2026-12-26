@@ -1,0 +1,16 @@
+Unit check on device=cuda:0, dtype=torch.float16
+
+[Check 1] FP32 equivalence: _forward_allbranch_tree_train vs ParallelTrieEngine
+  fp32 max_abs_diff=1.73e-05, top1_agree=100.0%
+
+[Check 2] FP16 equivalence: max_abs_diff=0.007966, top1_agree=100.0%
+
+[Check 3] All-Branch HardNeg competing-branch gradient check
+  root_grad_norm=1.5004e-05, competing_bucket6_d1_grad_norm=1.2384e-05, lora_nonzero_tensors=112, all_finite=True
+
+[Check 4] Top-128 cached Query-Context KL vs exact full-vocab KL
+Built KL ref cache in memory (8 samples, 0.2s)
+  kl_exact=0.143311, kl_cached_top128=0.139389, abs_err=0.003922, kl_self=1.48e-08
+  Valid anchor counts per sample (of 7): [7, 7, 7, 7, 7, 7, 7, 7]
+
+ALL STAGE B2 UNIT CHECKS PASSED!

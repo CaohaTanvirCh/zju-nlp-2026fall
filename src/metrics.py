@@ -5,6 +5,7 @@ from typing import Callable, Dict, List, Sequence, Tuple
 
 import numpy as np
 from scipy.optimize import minimize_scalar
+from scipy.stats import binomtest
 
 
 def accuracy_score(y_true: Sequence[int], y_pred: Sequence[int]) -> float:
@@ -184,3 +185,86 @@ def measure_latency_ms(fn: Callable[[], object], num_items: int) -> float:
     fn()
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     return elapsed_ms / max(num_items, 1)
+
+
+def mcnemar_exact_test(
+    y_true: Sequence[int],
+    pred_a: Sequence[int],
+    pred_b: Sequence[int],
+) -> Dict[str, object]:
+    """Exact two-sided McNemar test comparing paired predictions A vs B (delta = A - B)."""
+    yt = np.asarray(y_true, dtype=np.int64)
+    pa = np.asarray(pred_a, dtype=np.int64)
+    pb = np.asarray(pred_b, dtype=np.int64)
+    ca = pa == yt
+    cb = pb == yt
+    n_a_only = int(np.sum(ca & (~cb)))  # n10: A right, B wrong
+    n_b_only = int(np.sum((~ca) & cb))  # n01: A wrong, B right
+    n_disc = n_a_only + n_b_only
+    p_val = float(binomtest(min(n_a_only, n_b_only), n_disc, 0.5).pvalue) if n_disc > 0 else 1.0
+    acc_a = float(np.mean(ca)) if len(yt) else 0.0
+    acc_b = float(np.mean(cb)) if len(yt) else 0.0
+    return {
+        "n_samples": int(len(yt)),
+        "acc_a": round(acc_a, 4),
+        "acc_b": round(acc_b, 4),
+        "delta_acc": round(acc_a - acc_b, 4),
+        "n_a_only_correct": n_a_only,
+        "n_b_only_correct": n_b_only,
+        "p_value": float(f"{p_val:.6g}"),
+        "significant_005": bool(p_val < 0.05),
+    }
+
+
+def _fast_macro_f1(yt: np.ndarray, yp: np.ndarray, num_classes: int) -> float:
+    tp = np.bincount(yt[yt == yp], minlength=num_classes).astype(np.float64)
+    pred_cnt = np.bincount(yp, minlength=num_classes).astype(np.float64)
+    true_cnt = np.bincount(yt, minlength=num_classes).astype(np.float64)
+    denom = pred_cnt + true_cnt
+    f1 = np.where(denom > 0.0, 2.0 * tp / np.maximum(denom, 1.0), 0.0)
+    return float(np.mean(f1))
+
+
+def paired_bootstrap_test(
+    y_true: Sequence[int],
+    pred_a: Sequence[int],
+    pred_b: Sequence[int],
+    num_classes: int = 77,
+    n_bootstrap: int = 2000,
+    seed: int = 42,
+) -> Dict[str, object]:
+    """Paired bootstrap 95% CIs for delta Accuracy and delta Macro-F1 (A - B)."""
+    yt = np.asarray(y_true, dtype=np.int64)
+    pa = np.asarray(pred_a, dtype=np.int64)
+    pb = np.asarray(pred_b, dtype=np.int64)
+    n = len(yt)
+    rng = np.random.default_rng(seed)
+
+    delta_acc_pt = float(np.mean(pa == yt) - np.mean(pb == yt))
+    delta_f1_pt = _fast_macro_f1(yt, pa, num_classes) - _fast_macro_f1(yt, pb, num_classes)
+
+    diff_correct = (pa == yt).astype(np.float64) - (pb == yt).astype(np.float64)
+    acc_deltas = np.empty(n_bootstrap, dtype=np.float64)
+    f1_deltas = np.empty(n_bootstrap, dtype=np.float64)
+
+    for b in range(n_bootstrap):
+        idx = rng.integers(0, n, size=n)
+        acc_deltas[b] = float(np.mean(diff_correct[idx]))
+        yt_b = yt[idx]
+        f1_deltas[b] = _fast_macro_f1(yt_b, pa[idx], num_classes) - _fast_macro_f1(
+            yt_b, pb[idx], num_classes
+        )
+
+    acc_lo, acc_hi = np.percentile(acc_deltas, [2.5, 97.5])
+    f1_lo, f1_hi = np.percentile(f1_deltas, [2.5, 97.5])
+    return {
+        "n_bootstrap": int(n_bootstrap),
+        "delta_acc": round(delta_acc_pt, 4),
+        "acc_ci_low": round(float(acc_lo), 4),
+        "acc_ci_high": round(float(acc_hi), 4),
+        "delta_macro_f1": round(delta_f1_pt, 4),
+        "f1_ci_low": round(float(f1_lo), 4),
+        "f1_ci_high": round(float(f1_hi), 4),
+        "acc_ci_excludes_zero": bool(acc_lo > 0.0 or acc_hi < 0.0),
+        "f1_ci_excludes_zero": bool(f1_lo > 0.0 or f1_hi < 0.0),
+    }

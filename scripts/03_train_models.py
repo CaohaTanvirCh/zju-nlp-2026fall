@@ -1,5 +1,6 @@
-"""Step 3: Train 7 LoRA post-training variants on Qwen3-0.6B + BANKING77."""
+"""Step 3: Train LoRA post-training variants on Qwen3-0.6B + BANKING77 with explicit CLI control."""
 
+import argparse
 import json
 from pathlib import Path
 import sys
@@ -15,25 +16,40 @@ from trainer import train_lora_variant
 from trie import CandidateTrie
 
 
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Train Topic 3 LoRA post-training variants")
+    parser.add_argument(
+        "--train-limit",
+        type=int,
+        default=4620,
+        help="Explicit stratified training limit (0 = use all 9,003 training samples; default 4620 -> 4556 capped at 60/class).",
+    )
+    parser.add_argument("--epochs", type=int, default=None, help="Override number of epochs.")
+    parser.add_argument("--seed", type=int, default=None, help="Override random seed.")
+    parser.add_argument(
+        "--variants",
+        nargs="+",
+        default=None,
+        help="Optional subset of variant names to train.",
+    )
+    return parser.parse_args()
+
+
 def main() -> None:
+    args = parse_args()
     cfg = ExperimentConfig()
+    if args.seed is not None:
+        cfg.seed = args.seed
     CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
     device, dtype = get_device_and_dtype()
     cfg.configure_for_device(device.type)
 
-    env_info = json.loads((RESULTS_DIR / "env_and_verification.json").read_text(encoding="utf-8"))
     base_info = json.loads((RESULTS_DIR / "baselines_metrics.json").read_text(encoding="utf-8"))
     hard_neg_map = {int(k): v for k, v in base_info["hard_neg_map"].items()}
 
-    avg_step_ms = float(env_info["train_step_benchmark"]["avg_step_ms"])
-    if device.type in ("cuda", "npu"):
-        if avg_step_ms <= 350.0:
-            train_limit = 4620  # Stratified 60 samples/class x 77 classes (~30-35 min total pipeline)
-        else:
-            train_limit = 2310  # Stratified 30 samples/class x 77 classes
-    else:
-        train_limit = cfg.train_subset_size
-    print(f"Device={device}, avg_step_ms={avg_step_ms:.1f} -> train_limit={train_limit or 'ALL (9,003)'}")
+    train_limit = None if args.train_limit == 0 else args.train_limit
+    n_epochs = args.epochs if args.epochs is not None else cfg.main_epochs
+    print(f"Device={device}, seed={cfg.seed}, epochs={n_epochs}, train_limit={train_limit or 'ALL (9,003)'}")
 
     tokenizer = AutoTokenizer.from_pretrained(cfg.model_name, trust_remote_code=True)
     if tokenizer.pad_token_id is None:
@@ -43,14 +59,17 @@ def main() -> None:
     trie = CandidateTrie.from_tokenizer(tokenizer, [f"{i:02d}]" for i in range(cfg.num_classes)])
 
     runs = [
-        ("sft", "sft", 0.0, cfg.main_epochs, train_limit),
-        ("listwise_beta0", "listwise_trie", 0.0, cfg.main_epochs, train_limit),
-        ("listwise_kl_005", "listwise_kl", 0.05, cfg.main_epochs, train_limit),
-        ("listwise_kl_020", "listwise_kl", 0.20, cfg.main_epochs, train_limit),
-        ("listwise_random_neg", "listwise_random_neg", 0.05, cfg.main_epochs, train_limit),
-        ("listwise_hard_neg", "listwise_hard_neg", 0.05, cfg.main_epochs, train_limit),
-        ("listwise_order_perturb", "listwise_order_perturb", 0.05, cfg.main_epochs, train_limit),
+        ("sft", "sft", 0.0, n_epochs, train_limit),
+        ("listwise_beta0", "listwise_trie", 0.0, n_epochs, train_limit),
+        ("listwise_kl_005", "listwise_kl", 0.05, n_epochs, train_limit),
+        ("listwise_kl_020", "listwise_kl", 0.20, n_epochs, train_limit),
+        ("listwise_random_neg", "listwise_random_neg", 0.05, n_epochs, train_limit),
+        ("listwise_hard_neg", "listwise_hard_neg", 0.05, n_epochs, train_limit),
+        ("listwise_order_perturb", "listwise_order_perturb", 0.05, n_epochs, train_limit),
     ]
+    if args.variants:
+        wanted = set(args.variants)
+        runs = [r for r in runs if r[0] in wanted]
 
     summaries = {}
     for run_name, method, beta, epochs, limit in runs:
@@ -84,7 +103,7 @@ def main() -> None:
     (RESULTS_DIR / "train_summaries.json").write_text(
         json.dumps(summaries, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    print("\nAll 7 LoRA variants trained and saved to checkpoints/.")
+    print("\nRequested LoRA variants trained and saved to checkpoints/.")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,15 @@
+{
+  "stage_a_sft": 0.829,
+  "stage_a_kl005": 0.822,
+  "stage_a_randneg": 0.815,
+  "stage_a_hardneg": 0.811,
+  "stage_a_order_perturb": 0.621,
+  "b_full_sft": 0.875,
+  "b2_allbranch_hardneg_4556": 0.81,
+  "b2_full_tree_kl": 0.882,
+  "b2_full_allbranch_hardneg_kl": 0.885,
+  "b2_full_allbranch_hardneg_kl_mlp": 0.916,
+  "b2_order_curriculum_kl": 0.845,
+  "ens_mlp+hn_kl": 0.925,
+  "ens_mlp+hn_kl+tree_kl": 0.912
+}

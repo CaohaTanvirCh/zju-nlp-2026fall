@@ -1,0 +1,17 @@
+Stage B2 train: device=cuda:0 dtype=torch.float16 eff_bs=16 micro_bs=8 seed=42 runs=['b2_allbranch_hardneg_4556', 'b2_full_tree_kl']
+
+=== Training b2_allbranch_hardneg_4556: Pure algorithmic ablation at 4,556 scale: All-Branch 1-Pass HardNeg (SFT-mined) + Query-Context KL. ===
+{"method": "allbranch_hard_neg", "beta": 0.05, "kl_mode": "query_context", "limit": 4620, "epochs": 2, "lora": "attention", "hard_neg": "sft", "purpose": "Pure algorithmic ablation at 4,556 scale: All-Branch 1-Pass HardNeg (SFT-mined) + Query-Context KL."}
+Built & saved KL ref cache to /home/chilia/nlp/code/test/stage_b2_work/stage_b2_results/ref_kl_cache_4556.pt (4556 samples, 35.0s)
+  [allbranch_hard_neg beta=0.05 kl=query_context] Epoch 1/2: total=1.6022, main=1.5955, kl=0.1341
+  [allbranch_hard_neg beta=0.05 kl=query_context] Epoch 2/2: total=0.6678, main=0.6596, kl=0.1634
+DONE b2_allbranch_hardneg_4556: 275.3s (train_sec=240.0s, n=4556, epochs=2)
+
+=== Training b2_full_tree_kl: Full 9,003 control vs b_full_sft: All-Branch Tree-Listwise + Query-Context KL (beta=0.10). ===
+{"method": "allbranch_listwise", "beta": 0.1, "kl_mode": "query_context", "limit": null, "epochs": 2, "lora": "attention", "hard_neg": null, "purpose": "Full 9,003 control vs b_full_sft: All-Branch Tree-Listwise + Query-Context KL (beta=0.10)."}
+Built & saved KL ref cache to /home/chilia/nlp/code/test/stage_b2_work/stage_b2_results/ref_kl_cache_9003.pt (9003 samples, 70.5s)
+  [allbranch_listwise beta=0.1 kl=query_context] Epoch 1/2: total=1.4546, main=1.4437, kl=0.1096
+  [allbranch_listwise beta=0.1 kl=query_context] Epoch 2/2: total=0.4801, main=0.4674, kl=0.1270
+DONE b2_full_tree_kl: 544.3s (train_sec=473.3s, n=9003, epochs=2)
+
+ALL_STAGE_B2_TRAINING_DONE

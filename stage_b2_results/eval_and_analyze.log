@@ -1,0 +1,90 @@
+=== Phase 1: Validation Evaluation (n=1,000, bs=16) ===
+
+Evaluating B2: AllBranch HardNeg+KL (4,556) (b2_allbranch_hardneg_4556)...
+  -> Val=81.00% | Test=82.82% | MacF1=0.8273 | ConfF1=0.8327 | ECE=0.0269->0.0215 (T*=1.07) | PPL=54.663 | BoolQ=67.40% (p1_pred=61.2%) | Lat=8.74 ms
+
+Evaluating B2: Full Tree-Listwise+KL (9,003) (b2_full_tree_kl)...
+  -> Val=88.20% | Test=88.15% | MacF1=0.8815 | ConfF1=0.9000 | ECE=0.0274->0.0129 (T*=1.14) | PPL=57.556 | BoolQ=55.80% (p1_pred=34.8%) | Lat=8.69 ms
+
+Evaluating B2: Full AllBranch HardNeg+KL (9,003) (b2_full_allbranch_hardneg_kl)...
+  -> Val=88.50% | Test=88.28% | MacF1=0.8827 | ConfF1=0.8986 | ECE=0.0259->0.0124 (T*=1.11) | PPL=58.484 | BoolQ=48.20% (p1_pred=17.2%) | Lat=8.72 ms
+
+Evaluating B2: Full AllBranch HardNeg+KL+MLP (9,003, 3ep) (b2_full_allbranch_hardneg_kl_mlp)...
+  -> Val=91.60% | Test=91.36% | MacF1=0.9137 | ConfF1=0.9265 | ECE=0.0498->0.0141 (T*=1.42) | PPL=79.753 | BoolQ=66.60% (p1_pred=68.0%) | Lat=9.64 ms
+
+Evaluating B2: Full OrderCurriculum+KL (9,003) (b2_order_curriculum_kl)...
+  -> Val=84.50% | Test=84.09% | MacF1=0.8391 | ConfF1=0.8526 | ECE=0.0222->0.0194 (T*=0.96) | PPL=55.729 | BoolQ=54.00% (p1_pred=35.0%) | Lat=8.69 ms
+
+Validation-selected best single B2 model: b2_full_allbranch_hardneg_kl_mlp (val_acc=91.60%)
+
+=== Phase 3: Category Order Perturbation Robustness (500 test x 4 perms) ===
+  B1: b_full_sft (Fixed Order)               | Perms=[90.2, 45.2, 49.0, 42.0] | Mean=56.60% | Std=19.56% | Flip=52.53%
+  B2: Full Tree-Listwise+KL (Fixed Order)    | Perms=[89.6, 53.8, 48.2, 43.6] | Mean=58.80% | Std=18.15% | Flip=49.20%
+  B2: OrderCurriculum+KL (Single Pass)       | Perms=[87.8, 67.0, 74.4, 67.4] | Mean=74.15% | Std=8.41% | Flip=27.60%
+  B2: OrderCurriculum+KL (Cyclic-4)          | Perms=[88.8, 81.8, 82.4, 83.8] | Mean=84.20% | Std=2.75% | Flip=12.87%
+
+=== Phase 4: 3-Level Prompt-Alignment Control on b2_full_allbranch_hardneg_kl_mlp ===
+Prompt Control: {
+  "model": "b2_full_allbranch_hardneg_kl_mlp",
+  "mismatched_gen_ar": {
+    "acc": 0.8581,
+    "stats": {
+      "valid_id_rate": 0.9484,
+      "invalid_or_oob_rate": 0.0403,
+      "avg_generated_tokens": 7.97
+    }
+  },
+  "trigger_only_gen_ar": {
+    "acc": 0.8958,
+    "stats": {
+      "valid_id_rate": 0.9981,
+      "invalid_or_oob_rate": 0.0019,
+      "avg_generated_tokens": 4.0
+    }
+  },
+  "exact_prompt_gen_ar": {
+    "acc": 0.9006,
+    "latency_ms": 21.76,
+    "stats": {
+      "valid_id_rate": 0.9984,
+      "invalid_or_oob_rate": 0.0016,
+      "avg_generated_tokens": 4.0
+    }
+  },
+  "parallel_trie": {
+    "acc": 0.9136,
+    "diff_vs_exact_ar": 47,
+    "mcnemar_vs_exact_ar": {
+      "n_samples": 3080,
+      "acc_a": 0.9136,
+      "acc_b": 0.9006,
+      "delta_acc": 0.013,
+      "n_a_only_correct": 40,
+      "n_b_only_correct": 0,
+      "p_value": 1.81899e-12,
+      "significant_005": true
+    }
+  }
+}
+
+=== Phase 5: 12-API Agent Tool Routing Risk-Coverage ===
+  Tool Acc: Stage A HardNeg=89.84% | B1 b_full_sft=93.99% | B2 b2_full_allbranch_hardneg_kl_mlp=95.58%
+
+=== Phase 6: Paired Significance Tests (McNemar + Bootstrap n=2000) ===
+         b2_allbranch_hardneg_4556 vs stage_a_sft              | ΔAcc=+0.03pp [-0.88,+0.97] | p=1 (n.s.)
+         b2_allbranch_hardneg_4556 vs stage_a_hardneg          | ΔAcc=-0.10pp [-1.10,+0.94] | p=0.8984 (n.s.)
+         b2_allbranch_hardneg_4556 vs stage_a_randneg          | ΔAcc=-0.94pp [-1.92,+0.03] | p=0.06287 (n.s.)
+                   b2_full_tree_kl vs b_full_sft               | ΔAcc=-0.23pp [-1.10,+0.58] | p=0.6503 (n.s.)
+                   b2_full_tree_kl vs stage_a_kl005            | ΔAcc=+4.94pp [+3.83,+6.07] | p=4.371e-18 (SIG)
+      b2_full_allbranch_hardneg_kl vs b_full_sft               | ΔAcc=-0.10pp [-1.01,+0.75] | p=0.8856 (n.s.)
+      b2_full_allbranch_hardneg_kl vs b2_full_tree_kl          | ΔAcc=+0.13pp [-0.68,+0.97] | p=0.8212 (n.s.)
+  b2_full_allbranch_hardneg_kl_mlp vs b_full_sft               | ΔAcc=+2.99pp [+2.11,+3.93] | p=2.641e-10 (SIG)
+  b2_full_allbranch_hardneg_kl_mlp vs b2_full_allbranch_hardneg_kl | ΔAcc=+3.08pp [+2.27,+3.99] | p=6.37e-12 (SIG)
+  b2_full_allbranch_hardneg_kl_mlp vs stage_a_sft              | ΔAcc=+8.57pp [+7.40,+9.77] | p=3.232e-49 (SIG)
+  b2_full_allbranch_hardneg_kl_mlp vs stage_a_randneg          | ΔAcc=+7.60pp [+6.46,+8.77] | p=9.819e-40 (SIG)
+            b2_order_curriculum_kl vs stage_a_order_perturb    | ΔAcc=+19.84pp [+18.21,+21.53] | p=2.18e-124 (SIG)
+            b2_order_curriculum_kl vs b_full_sft               | ΔAcc=-4.29pp [-5.29,-3.31] | p=1.443e-17 (SIG)
+                       b2_ens_pair vs b_full_sft               | ΔAcc=+3.25pp [+2.37,+4.12] | p=2.532e-13 (SIG)
+                        b2_ens_tri vs b_full_sft               | ΔAcc=+2.86pp [+2.01,+3.70] | p=2.735e-11 (SIG)
+
+Saved /home/chilia/nlp/code/test/stage_b2_work/stage_b2_results/stage_b2_summary.json and /home/chilia/nlp/code/test/stage_b2_work/STAGE_B2_REPORT.md

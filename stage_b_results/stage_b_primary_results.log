@@ -1,0 +1,10 @@
+new test shape (3080, 77) sum maxerr 3.931874914542277e-08 finite True
+exact test accuracy 2722 / 3080 = 0.8837662337662338
+exact val accuracy 875 / 1000 = 0.875
+macro f1 0.8837049744391358
+row key metrics: {'accuracy': 0.8838, 'macro_f1': 0.8837, 'ece': 0.0184, 'nll': 0.4624, 'brier': 0.1695, 'confusable_f1': 0.8961, 'temp_opt': 1.14, 'ece_after_temp': 0.013}
+vs sft: delta_acc +0.0558, p=3.55e-23, CI=(+0.0448,+0.0679), deltaF1=+0.0558
+vs listwise_random_neg: delta_acc +0.0461, p=1.03e-18, CI=(+0.0354,+0.0568), deltaF1=+0.0464
+vs listwise_kl_005: delta_acc +0.0516, p=6.37e-20, CI=(+0.0403,+0.0627), deltaF1=+0.0526
+anchor3 val delta vs old kl05: {'n_samples': 1000, 'acc_a': 0.837, 'acc_b': 0.822, 'delta_acc': 0.015, 'n_a_only_correct': 48, 'n_b_only_correct': 33, 'p_value': 0.119274, 'significant_005': False}
+saved /home/chilia/nlp/code/test/stage_b_work/stage_b_results/stage_b_primary_results.json

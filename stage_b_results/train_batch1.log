@@ -1,0 +1,13 @@
+Stage B train: device=cuda:0 dtype=torch.float16 batch=16 seed=42
+
+=== b_kl_anchor3_4556: Isolate KL-anchor fix: exclude decision-root position from KL anchors; same 4556 data as Stage A. ===
+{"method": "listwise_kl", "beta": 0.05, "limit": 4620, "epochs": 2, "anchor_tokens": 3, "lora": "attention", "purpose": "Isolate KL-anchor fix: exclude decision-root position from KL anchors; same 4556 data as Stage A."}
+  [listwise_kl beta=0.05] Epoch 1/2: total=1.8179, main=1.8154, kl=0.0498
+  [listwise_kl beta=0.05] Epoch 2/2: total=0.6903, main=0.6882, kl=0.0415
+DONE b_kl_anchor3_4556: 863.7s train_samples=4556 epochs=2
+
+=== b_full_sft: Data-scale control: SFT on the full 9,003 train split. ===
+{"method": "sft", "beta": 0.0, "limit": null, "epochs": 2, "anchor_tokens": 4, "lora": "attention", "purpose": "Data-scale control: SFT on the full 9,003 train split."}
+  [sft beta=0.0] Epoch 1/2: total=0.4941, main=0.4941, kl=0.0000
+  [sft beta=0.0] Epoch 2/2: total=0.1621, main=0.1621, kl=0.0000
+DONE b_full_sft: 1414.6s train_samples=9003 epochs=2

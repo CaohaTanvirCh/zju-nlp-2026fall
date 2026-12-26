@@ -1,0 +1,20 @@
+{
+  "sft": 0.829,
+  "listwise_beta0": 0.829,
+  "listwise_kl_005": 0.822,
+  "listwise_kl_020": 0.817,
+  "listwise_random_neg": 0.815,
+  "listwise_hard_neg": 0.811,
+  "listwise_order_perturb": 0.621,
+  "b_kl_anchor3_4556": 0.837,
+  "b_full_sft": 0.875,
+  "oldall+b_kl_anchor3_4556": 0.836,
+  "sft+b_kl_anchor3_4556": 0.835,
+  "sft+random_neg+b_kl_anchor3_4556": 0.841,
+  "oldall+b_full_sft": 0.846,
+  "sft+b_full_sft": 0.873,
+  "sft+random_neg+b_full_sft": 0.867,
+  "oldall_equal": 0.839,
+  "oldall_equal_geom": 0.837,
+  "all_available_equal": 0.845
+}

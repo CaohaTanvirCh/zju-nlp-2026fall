@@ -1,0 +1,9 @@
+{
+  "sft": 0.829,
+  "listwise_beta0": 0.829,
+  "listwise_kl_005": 0.822,
+  "listwise_kl_020": 0.817,
+  "listwise_random_neg": 0.815,
+  "listwise_hard_neg": 0.811,
+  "listwise_order_perturb": 0.621
+}

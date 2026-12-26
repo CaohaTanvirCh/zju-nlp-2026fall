@@ -1,0 +1,5 @@
+{
+  "general_ppl": 59.425471680622834,
+  "boolq_acc": 0.384,
+  "parallel_test_ms_per_sample": 8.1420777467535
+}

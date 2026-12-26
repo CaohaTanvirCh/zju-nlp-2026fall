@@ -65,6 +65,11 @@ python -u scripts/04_eval_all_and_bonus.py 2>&1 | tee -a cloud_run.log
 
 echo "=== Packing results to /home/ma-user/work/topic3_cloud_results.tar.gz ==="
 mkdir -p /home/ma-user/work
-tar -czf /home/ma-user/work/topic3_cloud_results.tar.gz results checkpoints/*/train_history.json cloud_run.log
+tar -czf /home/ma-user/work/topic3_cloud_results.tar.gz \
+  results \
+  checkpoints/*/train_history.json \
+  checkpoints/*/adapter_config.json \
+  checkpoints/*/adapter_model.safetensors \
+  cloud_run.log
 ls -lh /home/ma-user/work/topic3_cloud_results.tar.gz
 echo "=== ALL_CLOUD_EXPERIMENTS_DONE ==="
